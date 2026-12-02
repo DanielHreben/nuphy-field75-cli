@@ -181,6 +181,24 @@ fn find_slot(slots: &[Slot], k: &str) -> Result<usize> {
     }
 }
 
+/// LED index per keymap slot. The keyboard reports it (0x1B) over the USB cable but returns
+/// zeros through the 2.4 GHz receiver, so keep the last good copy, else use the table read
+/// from a Field75 over the cable on 2026-12-02.
+fn led_table(s: &device::Session) -> Result<Vec<u8>> {
+    let f = state_file()?.with_file_name("led-table.hex");
+    let t = s.read_slot_table()?;
+    if t.iter().any(|&b| b != 0) {
+        fs::write(&f, to_hex(&t))?;
+        return Ok(t);
+    }
+    if f.exists() {
+        eprintln!("(LED table not available over the receiver; using {})", f.display());
+        return from_hex(&fs::read_to_string(&f)?);
+    }
+    eprintln!("(LED table not available over the receiver; using the built-in Field75 table)");
+    from_hex(include_str!("../tests/fixtures/led-table-2026-12-02.hex"))
+}
+
 fn rgb_state_file() -> Result<PathBuf> {
     Ok(state_file()?.with_file_name("per-key-rgb.json"))
 }
@@ -360,16 +378,13 @@ fn main() -> Result<()> {
             let e = anyhow::Error::msg;
             let factory = s.read_default_keymap()?;
             let slots = keys::slots(&factory);
-            let leds = s.read_slot_table()?;
+            let leds = led_table(&s)?;
             if map {
                 for (i, k) in slots.iter().enumerate().filter(|(_, k)| k.is_present()) {
                     let led = leds.get(i).copied().unwrap_or(0xFF);
                     println!("{i:3}  {:10} LED {}", k.to_string(), if led == 0xFF { "-".into() } else { led.to_string() });
                 }
                 return Ok(());
-            }
-            if leds.iter().all(|&l| l == 0) {
-                bail!("the keyboard's LED table (0x1B) is all zero; refusing to write per-key colours");
             }
             let mut colours = if clear { Default::default() } else { load_rgb()? };
             if let Some(c) = all {

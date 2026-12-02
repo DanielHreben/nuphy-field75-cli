@@ -2,7 +2,7 @@
 
 use std::{thread, time::Duration};
 
-use anyhow::{anyhow, bail, Context, Result};
+use anyhow::{bail, Context, Result};
 use hidapi::{HidApi, HidDevice};
 
 use crate::light::{LightRecord, RECORD_LEN};
@@ -21,6 +21,9 @@ const CHUNK: usize = 24;
 
 pub struct Field75 {
     dev: HidDevice,
+    /// Connected through the 2.4 GHz receiver (Field Console's mode 2): needs the 0xAA
+    /// link check around sessions and writes. Over the USB cable the keyboard answers directly.
+    wireless: bool,
 }
 
 /// An open BEGIN…END session. END is sent on drop, even on error paths.
@@ -29,36 +32,59 @@ pub struct Session<'a> {
 }
 
 impl Field75 {
+    /// Open the config interface. With both the receiver and the cable plugged in there are
+    /// two interfaces with the same VID/PID; pick the one whose keyboard answers.
     pub fn open() -> Result<Self> {
         let api = HidApi::new().context("initialising hidapi")?;
         // Default on macOS is exclusive (seize), which fails on a keyboard in use
         // and would take it away from the OS if it succeeded.
         #[cfg(target_os = "macos")]
         api.set_open_exclusive(false);
-        let info = api
+        let paths: Vec<_> = api
             .device_list()
-            .find(|d| {
+            .filter(|d| {
                 d.vendor_id() == VID
                     && d.product_id() == PID
                     && d.usage_page() == USAGE_PAGE
                     && d.usage() == USAGE
             })
-            .ok_or_else(|| anyhow!("NuPhy Field75 config interface not found"))?;
-        let dev = api.open_path(info.path()).context(
-            "cannot open the keyboard's config interface; grant Input Monitoring to your \
-             terminal in System Settings > Privacy & Security",
-        )?;
-        Ok(Field75 { dev })
+            .map(|d| d.path().to_owned())
+            .collect();
+        if paths.is_empty() {
+            bail!("NuPhy Field75 config interface not found");
+        }
+        for path in &paths {
+            let dev = api.open_path(path).context(
+                "cannot open the keyboard's config interface; grant Input Monitoring to your \
+                 terminal in System Settings > Privacy & Security",
+            )?;
+            let mut kb = Field75 { dev, wireless: false };
+            // Receiver with the keyboard reachable: 0xAA answers 0xFF.
+            if kb.raw(&Request::new(Command::LinkReady, 0, &[]))?.get(8) == Some(&0xFF) {
+                kb.wireless = true;
+                return Ok(kb);
+            }
+            // Cable: the info read answers with the aa55 header.
+            let r = kb.raw(&Request::read(Command::Info, 0, 2))?;
+            if r.get(3) == Some(&(Command::Info as u8)) && r.get(8..10) == Some(&[0xAA, 0x55][..]) {
+                return Ok(kb);
+            }
+        }
+        bail!("keyboard not answering (asleep, or the receiver's keyboard is on the cable?)")
     }
 
     pub fn session(&self) -> Result<Session<'_>> {
         self.link_ready()?;
-        self.xfer(&Request::new(Command::Begin, 0, &[]))?;
+        // BEGIN/END replies carry 0xFF in the status byte over the cable; ignore status.
+        self.raw(&Request::new(Command::Begin, 0, &[]))?;
         Ok(Session { kb: self })
     }
 
-    /// 0xAA handshake used by Field Console over the 2.4 GHz receiver.
+    /// 0xAA handshake used by Field Console over the 2.4 GHz receiver (no-op on the cable).
     fn link_ready(&self) -> Result<()> {
+        if !self.wireless {
+            return Ok(());
+        }
         let r = self.xfer(&Request::new(Command::LinkReady, 0, &[]))?;
         if r.payload(1)[0] != 0xFF {
             bail!("keyboard not reachable through the receiver (is it awake?)");
@@ -66,11 +92,15 @@ impl Field75 {
         Ok(())
     }
 
-    fn xfer(&self, req: &Request) -> Result<Reply> {
+    fn raw(&self, req: &Request) -> Result<Vec<u8>> {
         self.dev.write(req.bytes()).context("HID write")?;
         let mut buf = [0u8; REPORT_LEN];
         let n = self.dev.read_timeout(&mut buf, TIMEOUT_MS).context("HID read")?;
-        Ok(Reply::parse(req, &buf[..n])?)
+        Ok(buf[..n].to_vec())
+    }
+
+    fn xfer(&self, req: &Request) -> Result<Reply> {
+        Ok(Reply::parse(req, &self.raw(req)?)?)
     }
 }
 
@@ -167,6 +197,6 @@ impl Drop for Session<'_> {
     fn drop(&mut self) {
         let _ = self.kb.link_ready();
         thread::sleep(Duration::from_millis(10));
-        let _ = self.kb.xfer(&Request::new(Command::End, 0, &[]));
+        let _ = self.kb.raw(&Request::new(Command::End, 0, &[]));
     }
 }
