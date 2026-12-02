@@ -13,14 +13,37 @@ pub const RECORD_LEN: usize = 0x1E;
 /// Keyboard effect list from Field Console's DefaultData/default_light.json (array 0).
 /// The wire value is the `value` field; `visible == false` entries are hidden in the app.
 pub const MODES: [(u8, &str, bool); 31] = [
-    (0, "wave", false), (1, "static", true), (2, "cloud", false), (3, "4color-breath", true),
-    (4, "reaction", true), (5, "stone", true), (6, "traverse", true), (7, "scan", true),
-    (8, "vortex", true), (9, "speed", true), (10, "stars", true), (11, "firework-open", false),
-    (12, "roll", true), (13, "wave-bar", false), (14, "cartoon", false), (15, "rain", false),
-    (16, "scan2", false), (17, "rain2", true), (18, "wave2", true), (19, "mix-color", true),
-    (20, "reaction2", false), (21, "custom", true), (22, "firework", true), (23, "cloud2", true),
-    (24, "off", false), (25, "wave-bar2", true), (26, "zzcc", true), (27, "cartoon2", true),
-    (28, "zzcc2", false), (29, "audio", false), (30, "capture-color", false),
+    (0, "wave", false),
+    (1, "static", true),
+    (2, "cloud", false),
+    (3, "4color-breath", true),
+    (4, "reaction", true),
+    (5, "stone", true),
+    (6, "traverse", true),
+    (7, "scan", true),
+    (8, "vortex", true),
+    (9, "speed", true),
+    (10, "stars", true),
+    (11, "firework-open", false),
+    (12, "roll", true),
+    (13, "wave-bar", false),
+    (14, "cartoon", false),
+    (15, "rain", false),
+    (16, "scan2", false),
+    (17, "rain2", true),
+    (18, "wave2", true),
+    (19, "mix-color", true),
+    (20, "reaction2", false),
+    (21, "custom", true),
+    (22, "firework", true),
+    (23, "cloud2", true),
+    (24, "off", false),
+    (25, "wave-bar2", true),
+    (26, "zzcc", true),
+    (27, "cartoon2", true),
+    (28, "zzcc2", false),
+    (29, "audio", false),
+    (30, "capture-color", false),
 ];
 
 /// Effect that shows the 0x0B per-key colour table ("custom").
@@ -59,7 +82,9 @@ impl LightRecord {
 
     pub fn set_mode(&mut self, m: u8) -> Result<(), String> {
         if HOST_DRIVEN.contains(&m) {
-            return Err(format!("mode {m} needs the host app running; not supported"));
+            return Err(format!(
+                "mode {m} needs the host app running; not supported"
+            ));
         }
         if !MODES.iter().any(|(v, ..)| *v == m) {
             return Err(format!("unknown mode {m}"));
@@ -118,13 +143,22 @@ pub fn parse_rgb(s: &str) -> Result<[u8; 3], String> {
 impl fmt::Display for LightRecord {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let [r, g, b] = self.rgb();
-        writeln!(f, "mode:       {} ({})", mode_name(self.mode()), self.mode())?;
+        writeln!(
+            f,
+            "mode:       {} ({})",
+            mode_name(self.mode()),
+            self.mode()
+        )?;
         writeln!(f, "brightness: {}", self.brightness())?;
         writeln!(f, "speed:      {}", self.speed())?;
         write!(
             f,
             "colour:     {}",
-            if self.multicolor() { "multicolour".to_string() } else { format!("#{r:02x}{g:02x}{b:02x}") }
+            if self.multicolor() {
+                "multicolour".to_string()
+            } else {
+                format!("#{r:02x}{g:02x}{b:02x}")
+            }
         )
     }
 }
@@ -133,7 +167,7 @@ impl fmt::Display for LightRecord {
 mod tests {
     use super::*;
 
-    /// Profile-0 record read from the user's Field75 on 2026-12-02 (first 10 bytes observed;
+    /// Profile-0 record read from a Field75 on 2026-12-02 (first 10 bytes observed;
     /// the rest as logged in docs/protocol.md).
     fn observed() -> LightRecord {
         let mut b = [0u8; RECORD_LEN];

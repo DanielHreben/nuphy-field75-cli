@@ -1,35 +1,81 @@
 # nuphy-field75-cli
 
-macOS CLI to configure the NuPhy Field75 keyboard, built by reverse engineering
-NuPhy's Windows-only "Field Console" utility (v1.0.1).
+A macOS command-line tool to configure the **NuPhy Field75** keyboard: keymap, lighting,
+per-key RGB and macros. NuPhy's own configuration app, "Field Console", runs only on Windows.
+The protocol was worked out by statically reverse engineering Field Console v1.0.1. Every write
+path follows what that app does, and each was checked on a real keyboard.
 
-## Build
+> Not affiliated with or endorsed by NuPhy. Use at your own risk: this writes to your
+> keyboard's configuration, and the keyboard can't report most of it back (see below).
+
+## Install
+
+Requires Rust (stable):
+
+```bash
+cargo install --git https://github.com/DanielHreben/nuphy-field75-cli
 ```
-cargo install --path .   # installs ~/.cargo/bin/nuphy75 (rerun after pulling changes)
-```
-Run it from a terminal that has **Input Monitoring** permission (System Settings → Privacy & Security).
+
+or from a checkout: `cargo install --path .`
+
+The terminal you run it from needs **Input Monitoring** permission
+(System Settings → Privacy & Security → Input Monitoring).
+
+Works over the 2.4 GHz receiver and over the USB cable; the tool detects which one is in use.
+Bluetooth is not supported.
 
 ## Usage
-```
-nuphy75 info
-nuphy75 keymap [--default] [--list]
-nuphy75 remap Caps --to Esc        # or --slot N; --dry-run to preview
-nuphy75 reset                      # write the factory keymap back
-nuphy75 backup FILE.json / restore FILE.json
-nuphy75 light [--raw]              # current profile: effect, brightness, speed, colour
-nuphy75 light --color ff0000       # also --mode NAME, --brightness 0-4, --speed 0-4, --dry-run
-nuphy75 light --modes              # list effect names
-nuphy75 rgb Esc=ff0000 W=00ff00    # per-key colours; --all RRGGBB, --clear, --map, --dry-run
-nuphy75 macro set copy "LCtrl+C"   # steps: KEY, MOD+KEY, down:KEY, up:KEY, mouse-left, 50ms (cable only)
-nuphy75 macro bind F12 copy        # --play normal|release-stop|press|release-now|N
-nuphy75 macro bind F12 --index 2   # bind a macro already on the keyboard (e.g. from Field Console)
-nuphy75 macro unbind F12 / macro list / macro rm copy
-```
-**Writes replace everything.** The keyboard can't report its keymap or macros, so a keymap
-write is built from the factory map plus what nuphy75 wrote before, and a macro write replaces
-every macro. Remaps and macros made in Field Console are lost; the first such write needs `--force`.
-The keyboard has no command to read back its active keymap, so nuphy75 keeps the last map it
-wrote in `~/.nuphy75/active-keymap.json` (older versions in `~/.nuphy75/backups/`).
 
-Protocol notes: `docs/protocol.md`. Investigation log: `docs/findings.md`.
-Python probes used during reverse engineering: `tools/py/`.
+```bash
+nuphy75 info
+nuphy75 keymap [--default] [--list]       # grid, or one slot per line with raw bytes
+nuphy75 remap Caps --to Esc               # or --slot N; --dry-run to preview
+nuphy75 remap G8 --to NextLayout          # switch macOS input source (acts like the Globe key)
+nuphy75 reset                             # factory keymap
+nuphy75 backup FILE.json / restore FILE.json
+
+nuphy75 light [--raw]                     # current profile: effect, brightness, speed, colour
+nuphy75 light --color ff0000              # also --mode NAME, --brightness 0-4, --speed 0-4
+nuphy75 light --modes                     # list effects
+
+nuphy75 rgb Esc=ff0000 W=00ff00           # per-key colours (cable only); --all, --clear, --map
+
+nuphy75 macro set Safari "LGui+Space 300ms text:safari 200ms Enter"   # cable only
+nuphy75 macro bind G1 Safari              # --play normal|release-stop|press|release-now|N
+nuphy75 macro bind G2 --index 3           # bind a macro already on the keyboard
+nuphy75 macro list / unbind KEY / rm NAME / push [FILE]
+```
+
+Most commands accept `--dry-run`.
+
+**Macro steps:** `A`, `LCtrl+C` (press and release), `down:LShift`, `up:LShift`,
+`text:word`, `mouse-left` (also right, middle, back, forward), and `50ms` (delay after the
+previous event; the default is `--gap 10`).
+
+**Key names:** as shown by `nuphy75 keymap --default`, for example `Esc`, `Caps`, `LGui`, `G1`–`G8`,
+or `#SLOT`. Media keys: `Mute`, `Vol+`, `Vol-`, `Play`, `Next`, `Prev`, or `Media:0xNNN`.
+
+## Things to know
+
+- **Writes replace everything.** The keyboard has no command to read back its keymap or macros.
+  A keymap write is built from the factory map plus what nuphy75 wrote before, so remaps and
+  macro keys made in Field Console are lost. A macro write replaces every macro on the keyboard.
+  The first write of each kind therefore needs `--force`.
+- nuphy75 keeps what it wrote in `~/.nuphy75/` (active keymap, macros, per-key colours), with
+  previous versions in `~/.nuphy75/backups/`.
+- **Per-key RGB and macro tables only take effect over the USB cable.** Through the receiver the
+  keyboard acknowledges them but ignores them, so nuphy75 refuses. Keymap, lighting and
+  macro-key bindings work over either link.
+
+## How it was built
+
+- `docs/protocol.md`: the packet format and every command, with the Field Console function each
+  conclusion comes from, marked as observation, inference or unknown, plus hardware logs.
+- `docs/findings.md`: how the app was unpacked and analysed.
+- `tools/`: the Ghidra export script and the Python probes used along the way.
+
+No NuPhy binaries or decompiled code are included.
+
+## License
+
+MIT

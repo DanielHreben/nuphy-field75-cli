@@ -47,7 +47,7 @@ Vendor collection bytes: `06 1C FF 09 92 A1 01 85 04 19 00 2A FF 00 15 00 26 FF 
   keyboard. The CLI must run from an app (terminal) that has Input Monitoring permission.
 
 ## Tooling update (2026-12-02): REA + Ghidra 12.1.4
-- Remaining analysis moves back into REA (evidence IDs, unknowns ledger) per user decision.
+- Remaining analysis moves back into REA (evidence IDs, unknowns ledger) by decision.
 - Ghidra 12.1.4 from the official NSA release (`ghidra_12.1.4_PUBLIC_20260921.zip`, SHA-256
   ddac49f903da9d5bac833e5cc79395098b9c33cfd3279be5f31bd00387d2d4db, matches the release notes),
   unpacked to ~/Applications/ghidra_12.1.4_PUBLIC.

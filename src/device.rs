@@ -2,11 +2,11 @@
 
 use std::{thread, time::Duration};
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use hidapi::{HidApi, HidDevice};
 
 use crate::light::{LightRecord, RECORD_LEN};
-use crate::packet::{Command, Reply, Request, REPORT_LEN};
+use crate::packet::{Command, REPORT_LEN, Reply, Request};
 
 pub const VID: u16 = 0x05AC;
 pub const PID: u16 = 0x024F;
@@ -58,7 +58,10 @@ impl Field75 {
                 "cannot open the keyboard's config interface; grant Input Monitoring to your \
                  terminal in System Settings > Privacy & Security",
             )?;
-            let mut kb = Field75 { dev, wireless: false };
+            let mut kb = Field75 {
+                dev,
+                wireless: false,
+            };
             // Receiver with the keyboard reachable: 0xAA answers 0xFF.
             if kb.raw(&Request::new(Command::LinkReady, 0, &[]))?.get(8) == Some(&0xFF) {
                 kb.wireless = true;
@@ -95,7 +98,10 @@ impl Field75 {
     fn raw(&self, req: &Request) -> Result<Vec<u8>> {
         self.dev.write(req.bytes()).context("HID write")?;
         let mut buf = [0u8; REPORT_LEN];
-        let n = self.dev.read_timeout(&mut buf, TIMEOUT_MS).context("HID read")?;
+        let n = self
+            .dev
+            .read_timeout(&mut buf, TIMEOUT_MS)
+            .context("HID read")?;
         Ok(buf[..n].to_vec())
     }
 
@@ -114,7 +120,9 @@ impl Session<'_> {
         let mut out = Vec::with_capacity(size);
         for off in (0..size).step_by(CHUNK) {
             let n = CHUNK.min(size - off);
-            let r = self.kb.xfer(&Request::read(cmd, (base + off) as u16, n as u8))?;
+            let r = self
+                .kb
+                .xfer(&Request::read(cmd, (base + off) as u16, n as u8))?;
             out.extend_from_slice(r.payload(n));
         }
         Ok(out)
@@ -127,7 +135,8 @@ impl Session<'_> {
     /// Write `data` starting at `base`, in CHUNK-sized transfers (as FUN_0047a4b0 does).
     pub fn write_at(&self, cmd: Command, base: usize, data: &[u8]) -> Result<()> {
         for (i, chunk) in data.chunks(CHUNK).enumerate() {
-            self.kb.xfer(&Request::new(cmd, (base + i * CHUNK) as u16, chunk))?;
+            self.kb
+                .xfer(&Request::new(cmd, (base + i * CHUNK) as u16, chunk))?;
         }
         Ok(())
     }
@@ -182,7 +191,10 @@ impl Session<'_> {
     pub fn write_per_key(&self, page: u8, table: &[u8]) -> Result<()> {
         let n = self.keymap_len()?;
         if table.len() != n {
-            bail!("per-key table is {} bytes, keyboard expects {n}", table.len());
+            bail!(
+                "per-key table is {} bytes, keyboard expects {n}",
+                table.len()
+            );
         }
         self.kb.link_ready()?;
         self.write_at(Command::PerKeyRgbWrite, page as usize * 0x200, table)
@@ -193,7 +205,10 @@ impl Session<'_> {
     pub fn write_macros(&self, table: &[u8]) -> Result<()> {
         let cap = self.info()?[6] as usize * 0x80;
         if table.len() > cap {
-            bail!("macro table is {} bytes, the keyboard holds {cap}", table.len());
+            bail!(
+                "macro table is {} bytes, the keyboard holds {cap}",
+                table.len()
+            );
         }
         self.kb.link_ready()?;
         self.write_block(Command::MacroWrite, table)

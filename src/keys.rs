@@ -13,13 +13,25 @@ pub const T_MACRO: u8 = 0x70;
 pub const T_MACRO_TIMES: u8 = 0x71;
 
 const MODS: [(u8, &str); 8] = [
-    (0x01, "LCtrl"), (0x02, "LShift"), (0x04, "LAlt"), (0x08, "LGui"),
-    (0x10, "RCtrl"), (0x20, "RShift"), (0x40, "RAlt"), (0x80, "RGui"),
+    (0x01, "LCtrl"),
+    (0x02, "LShift"),
+    (0x04, "LAlt"),
+    (0x08, "LGui"),
+    (0x10, "RCtrl"),
+    (0x20, "RShift"),
+    (0x40, "RAlt"),
+    (0x80, "RGui"),
 ];
 
 const CONSUMER: [(u16, &str); 9] = [
-    (0xE2, "Mute"), (0xE9, "Vol+"), (0xEA, "Vol-"), (0xCD, "Play"),
-    (0xB5, "Next"), (0xB6, "Prev"), (0x6F, "Bright+"), (0x70, "Bright-"),
+    (0xE2, "Mute"),
+    (0xE9, "Vol+"),
+    (0xEA, "Vol-"),
+    (0xCD, "Play"),
+    (0xB5, "Next"),
+    (0xB6, "Prev"),
+    (0x6F, "Bright+"),
+    (0x70, "Bright-"),
     (0x29D, "NextLayout"),
 ];
 
@@ -72,7 +84,10 @@ impl Slot {
             return Ok(Slot::Consumer(u));
         }
         // Any consumer-page usage, as `keymap` prints unnamed ones: Media:0x29d
-        if let Some(h) = name.strip_prefix("Media:").or_else(|| name.strip_prefix("media:")) {
+        if let Some(h) = name
+            .strip_prefix("Media:")
+            .or_else(|| name.strip_prefix("media:"))
+        {
             let u = u16::from_str_radix(h.trim_start_matches("0x"), 16)
                 .map_err(|_| format!("bad consumer usage '{h}' (hex, e.g. Media:0x29d)"))?;
             return Ok(Slot::Consumer(u));
@@ -99,12 +114,23 @@ impl fmt::Display for Slot {
         match *self {
             Slot::Absent | Slot::Unassigned => write!(f, ""),
             Slot::Key { mods, usage } => {
-                let mut parts: Vec<String> =
-                    MODS.iter().filter(|(m, _)| mods & m != 0).map(|(_, n)| n.to_string()).collect();
+                let mut parts: Vec<String> = MODS
+                    .iter()
+                    .filter(|(m, _)| mods & m != 0)
+                    .map(|(_, n)| n.to_string())
+                    .collect();
                 if usage != 0 {
                     parts.push(usage_name(usage));
                 }
-                write!(f, "{}", if parts.is_empty() { "-".into() } else { parts.join("+") })
+                write!(
+                    f,
+                    "{}",
+                    if parts.is_empty() {
+                        "-".into()
+                    } else {
+                        parts.join("+")
+                    }
+                )
             }
             Slot::Consumer(u) => match CONSUMER.iter().find(|(c, _)| *c == u) {
                 Some((_, n)) => write!(f, "{n}"),
@@ -119,15 +145,52 @@ impl fmt::Display for Slot {
 }
 
 const NAMED: [(u8, &str); 46] = [
-    (0x28, "Enter"), (0x29, "Esc"), (0x2A, "Backspace"), (0x2B, "Tab"), (0x2C, "Space"),
-    (0x2D, "-"), (0x2E, "="), (0x2F, "["), (0x30, "]"), (0x31, "\\"), (0x32, "#"),
-    (0x33, ";"), (0x34, "'"), (0x35, "`"), (0x36, ","), (0x37, "."), (0x38, "/"),
-    (0x39, "Caps"), (0x46, "PrtSc"), (0x47, "ScrLk"), (0x48, "Pause"), (0x49, "Ins"),
-    (0x4A, "Home"), (0x4B, "PgUp"), (0x4C, "Del"), (0x4D, "End"), (0x4E, "PgDn"),
-    (0x4F, "Right"), (0x50, "Left"), (0x51, "Down"), (0x52, "Up"), (0x53, "NumLk"),
-    (0x54, "KP/"), (0x55, "KP*"), (0x56, "KP-"), (0x57, "KP+"), (0x58, "KPEnter"),
-    (0x62, "KP0"), (0x63, "KP."), (0x64, "ISO\\"), (0x65, "Menu"), (0x87, "Intl1"),
-    (0x90, "Lang1"), (0x91, "Lang2"), (0x85, "KP,"), (0x27, "0"),
+    (0x28, "Enter"),
+    (0x29, "Esc"),
+    (0x2A, "Backspace"),
+    (0x2B, "Tab"),
+    (0x2C, "Space"),
+    (0x2D, "-"),
+    (0x2E, "="),
+    (0x2F, "["),
+    (0x30, "]"),
+    (0x31, "\\"),
+    (0x32, "#"),
+    (0x33, ";"),
+    (0x34, "'"),
+    (0x35, "`"),
+    (0x36, ","),
+    (0x37, "."),
+    (0x38, "/"),
+    (0x39, "Caps"),
+    (0x46, "PrtSc"),
+    (0x47, "ScrLk"),
+    (0x48, "Pause"),
+    (0x49, "Ins"),
+    (0x4A, "Home"),
+    (0x4B, "PgUp"),
+    (0x4C, "Del"),
+    (0x4D, "End"),
+    (0x4E, "PgDn"),
+    (0x4F, "Right"),
+    (0x50, "Left"),
+    (0x51, "Down"),
+    (0x52, "Up"),
+    (0x53, "NumLk"),
+    (0x54, "KP/"),
+    (0x55, "KP*"),
+    (0x56, "KP-"),
+    (0x57, "KP+"),
+    (0x58, "KPEnter"),
+    (0x62, "KP0"),
+    (0x63, "KP."),
+    (0x64, "ISO\\"),
+    (0x65, "Menu"),
+    (0x87, "Intl1"),
+    (0x90, "Lang1"),
+    (0x91, "Lang2"),
+    (0x85, "KP,"),
+    (0x27, "0"),
 ];
 
 pub fn usage_name(u: u8) -> String {
@@ -164,12 +227,15 @@ pub fn encode_all(slots: &[Slot]) -> Vec<u8> {
 mod tests {
     use super::*;
 
-    /// Base keymap read from the user's Field75 on 2026-12-02.
+    /// Base keymap read from a Field75 on 2026-12-02.
     const FIXTURE: &str = include_str!("../tests/fixtures/keymap-2026-12-02.hex");
 
     fn fixture() -> Vec<u8> {
         let s: String = FIXTURE.split_whitespace().collect();
-        (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap()).collect()
+        (0..s.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap())
+            .collect()
     }
 
     #[test]
@@ -193,8 +259,14 @@ mod tests {
         assert_eq!(Slot::parse("esc").unwrap().encode(), [0x20, 0x00, 0x29]);
         assert_eq!(Slot::parse("LCtrl").unwrap().encode(), [0x20, 0x01, 0x00]);
         assert_eq!(Slot::parse("LCtrl+C").unwrap().encode(), [0x20, 0x01, 0x06]);
-        assert_eq!(Slot::parse("NextLayout").unwrap().encode(), [0x30, 0x9D, 0x02]);
-        assert_eq!(Slot::parse("Media:0x29d").unwrap().encode(), [0x30, 0x9D, 0x02]);
+        assert_eq!(
+            Slot::parse("NextLayout").unwrap().encode(),
+            [0x30, 0x9D, 0x02]
+        );
+        assert_eq!(
+            Slot::parse("Media:0x29d").unwrap().encode(),
+            [0x30, 0x9D, 0x02]
+        );
         assert_eq!(Slot::parse("F12").unwrap().encode(), [0x20, 0x00, 0x45]);
         assert_eq!(Slot::parse("1").unwrap().encode(), [0x20, 0x00, 0x1E]);
         assert_eq!(Slot::parse("Mute").unwrap().encode(), [0x30, 0xE2, 0x00]);

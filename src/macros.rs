@@ -31,8 +31,11 @@ const DOWN: u8 = 0x80;
 
 /// Mouse buttons as the recorder's mouse table encodes them.
 const MOUSE: [(u8, &str); 5] = [
-    (0x01, "mouse-left"), (0x02, "mouse-right"), (0x04, "mouse-middle"),
-    (0x08, "mouse-back"), (0x10, "mouse-forward"),
+    (0x01, "mouse-left"),
+    (0x02, "mouse-right"),
+    (0x04, "mouse-middle"),
+    (0x08, "mouse-back"),
+    (0x10, "mouse-forward"),
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -95,14 +98,19 @@ fn parse_input(name: &str) -> Result<Vec<Input>, String> {
     }
     match Slot::parse(name)? {
         Slot::Key { mods, usage } => {
-            let mut v: Vec<Input> =
-                (0..8).map(|i| 1u8 << i).filter(|m| mods & m != 0).map(Input::Mod).collect();
+            let mut v: Vec<Input> = (0..8)
+                .map(|i| 1u8 << i)
+                .filter(|m| mods & m != 0)
+                .map(Input::Mod)
+                .collect();
             if usage != 0 {
                 v.push(Input::Key(usage));
             }
             Ok(v)
         }
-        _ => Err(format!("'{name}' can't be used in a macro (keyboard keys and mouse buttons only)")),
+        _ => Err(format!(
+            "'{name}' can't be used in a macro (keyboard keys and mouse buttons only)"
+        )),
     }
 }
 
@@ -117,7 +125,9 @@ pub fn parse(spec: &str, gap: u16) -> Result<Vec<Event>, String> {
     for tok in spec.split_whitespace() {
         if let Some(ms) = tok.strip_suffix("ms") {
             let ms: u16 = ms.parse().map_err(|_| format!("bad delay '{tok}'"))?;
-            ev.last_mut().ok_or("a delay needs an event before it")?.delay = ms;
+            ev.last_mut()
+                .ok_or("a delay needs an event before it")?
+                .delay = ms;
             continue;
         }
         if let Some(text) = tok.strip_prefix("text:") {
@@ -127,8 +137,20 @@ pub fn parse(spec: &str, gap: u16) -> Result<Vec<Event>, String> {
                 if c.is_ascii_uppercase() {
                     inputs.insert(0, Input::Mod(0x02)); // LShift
                 }
-                inputs.iter().for_each(|&i| ev.push(Event { input: i, down: true, delay: gap }));
-                inputs.iter().rev().for_each(|&i| ev.push(Event { input: i, down: false, delay: gap }));
+                inputs.iter().for_each(|&i| {
+                    ev.push(Event {
+                        input: i,
+                        down: true,
+                        delay: gap,
+                    })
+                });
+                inputs.iter().rev().for_each(|&i| {
+                    ev.push(Event {
+                        input: i,
+                        down: false,
+                        delay: gap,
+                    })
+                });
             }
             continue;
         }
@@ -138,7 +160,13 @@ pub fn parse(spec: &str, gap: u16) -> Result<Vec<Event>, String> {
             _ => (None, tok),
         };
         let inputs = parse_input(name)?;
-        let push = |ev: &mut Vec<Event>, input, down| ev.push(Event { input, down, delay: gap });
+        let push = |ev: &mut Vec<Event>, input, down| {
+            ev.push(Event {
+                input,
+                down,
+                delay: gap,
+            })
+        };
         match only {
             Some(down) => inputs.iter().for_each(|&i| push(&mut ev, i, down)),
             None => {
@@ -198,7 +226,10 @@ impl Play {
         }
         match s.parse::<u8>() {
             Ok(n) if n >= 1 => Ok(Play::Times(n)),
-            _ => Err(format!("play mode is {} or a repeat count 1..=255", PLAY_NAMES.join(", "))),
+            _ => Err(format!(
+                "play mode is {} or a repeat count 1..=255",
+                PLAY_NAMES.join(", ")
+            )),
         }
     }
     fn from_mode(m: u8) -> Play {
@@ -239,7 +270,12 @@ mod tests {
         let enc: Vec<[u8; 4]> = ev.iter().map(|e| e.encode()).collect();
         assert_eq!(
             enc,
-            vec![[10, 0, 0x89, 0x01], [10, 0, 0x8A, 0x06], [10, 0, 0x0A, 0x06], [30, 0, 0x09, 0x01]]
+            vec![
+                [10, 0, 0x89, 0x01],
+                [10, 0, 0x8A, 0x06],
+                [10, 0, 0x0A, 0x06],
+                [30, 0, 0x09, 0x01]
+            ]
         );
     }
 
@@ -261,9 +297,14 @@ mod tests {
         assert_eq!(
             enc,
             vec![
-                [5, 0, 0x8A, 0x04], [5, 0, 0x0A, 0x04],
-                [5, 0, 0x89, 0x02], [5, 0, 0x8A, 0x05], [5, 0, 0x0A, 0x05], [5, 0, 0x09, 0x02],
-                [5, 0, 0x8A, 0x1E], [5, 0, 0x0A, 0x1E],
+                [5, 0, 0x8A, 0x04],
+                [5, 0, 0x0A, 0x04],
+                [5, 0, 0x89, 0x02],
+                [5, 0, 0x8A, 0x05],
+                [5, 0, 0x0A, 0x05],
+                [5, 0, 0x09, 0x02],
+                [5, 0, 0x8A, 0x1E],
+                [5, 0, 0x0A, 0x1E],
             ]
         );
         assert!(parse("text:é", 5).is_err());
@@ -289,7 +330,10 @@ mod tests {
     fn play_slots() {
         assert_eq!(Play::parse("press").unwrap().slot(3).encode(), [0x70, 3, 2]);
         assert_eq!(Play::parse("5").unwrap().slot(0).encode(), [0x71, 0, 5]);
-        assert_eq!(Play::of_slot(Slot::decode([0x71, 2, 9])), Some((2, Play::Times(9))));
+        assert_eq!(
+            Play::of_slot(Slot::decode([0x71, 2, 9])),
+            Some((2, Play::Times(9)))
+        );
         assert!(Play::parse("0").is_err());
     }
 }

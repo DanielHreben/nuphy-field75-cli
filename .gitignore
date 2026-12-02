@@ -10,3 +10,4 @@ __pycache__/
 
 # Rust
 /target/
+*.egg-info/

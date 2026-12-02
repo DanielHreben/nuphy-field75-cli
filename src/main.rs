@@ -9,16 +9,20 @@ mod rgb;
 
 use std::{fs, path::PathBuf, time::SystemTime};
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand};
 use serde::{Deserialize, Serialize};
 
 use device::Field75;
-use keys::{Slot, ROWS};
+use keys::{ROWS, Slot};
 use packet::hex;
 
 #[derive(Parser)]
-#[command(name = "nuphy75", version, about = "Configure a NuPhy Field75 from macOS")]
+#[command(
+    name = "nuphy75",
+    version,
+    about = "Configure a NuPhy Field75 from macOS"
+)]
 struct Cli {
     #[command(subcommand)]
     cmd: Cmd,
@@ -221,7 +225,10 @@ fn load_macros() -> Result<Vec<SavedMacro>> {
 fn save_macros(m: &[SavedMacro]) -> Result<()> {
     let f = macros_file()?;
     if f.exists() {
-        fs::copy(&f, backup_dir()?.join(format!("macros-{}.json", timestamp())))?;
+        fs::copy(
+            &f,
+            backup_dir()?.join(format!("macros-{}.json", timestamp())),
+        )?;
     }
     fs::write(f, serde_json::to_string_pretty(m)?)?;
     Ok(())
@@ -230,7 +237,9 @@ fn save_macros(m: &[SavedMacro]) -> Result<()> {
 fn macro_table(m: &[SavedMacro]) -> Result<Vec<u8>> {
     let ev = m
         .iter()
-        .map(|x| macros::parse(&x.steps, x.gap).map_err(|e| anyhow::anyhow!("macro '{}': {e}", x.name)))
+        .map(|x| {
+            macros::parse(&x.steps, x.gap).map_err(|e| anyhow::anyhow!("macro '{}': {e}", x.name))
+        })
         .collect::<Result<Vec<_>>>()?;
     macros::encode(&ev).map_err(anyhow::Error::msg)
 }
@@ -276,7 +285,10 @@ fn save_state(km: &[u8]) -> Result<()> {
         let old = backup_dir()?.join(format!("active-keymap-{}.json", timestamp()));
         fs::copy(&f, old)?;
     }
-    let b = Backup { keymap: to_hex(km), ..Default::default() };
+    let b = Backup {
+        keymap: to_hex(km),
+        ..Default::default()
+    };
     fs::write(f, serde_json::to_string_pretty(&b)?)?;
     Ok(())
 }
@@ -334,7 +346,10 @@ fn led_table(s: &device::Session) -> Result<Vec<u8>> {
         return Ok(t);
     }
     if f.exists() {
-        eprintln!("(LED table not available over the receiver; using {})", f.display());
+        eprintln!(
+            "(LED table not available over the receiver; using {})",
+            f.display()
+        );
         return from_hex(&fs::read_to_string(&f)?);
     }
     eprintln!("(LED table not available over the receiver; using the built-in Field75 table)");
@@ -350,7 +365,8 @@ fn load_rgb() -> Result<rgb::SlotColours> {
     if !f.exists() {
         return Ok(Default::default());
     }
-    let m: std::collections::BTreeMap<String, String> = serde_json::from_str(&fs::read_to_string(f)?)?;
+    let m: std::collections::BTreeMap<String, String> =
+        serde_json::from_str(&fs::read_to_string(f)?)?;
     m.iter()
         .map(|(k, v)| Ok((k.parse()?, light::parse_rgb(v).map_err(anyhow::Error::msg)?)))
         .collect()
@@ -386,18 +402,30 @@ fn backup_dir() -> Result<PathBuf> {
 }
 
 fn dirs_home() -> Result<PathBuf> {
-    std::env::var_os("HOME").map(PathBuf::from).context("HOME not set")
+    std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .context("HOME not set")
 }
 
 fn timestamp() -> u64 {
-    SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+    SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
 }
 
 fn main() -> Result<()> {
     let cli = Cli::parse();
     if let Cmd::Light { modes: true, .. } = cli.cmd {
         for (v, n, visible) in light::MODES {
-            println!("{v:3}  {n}{}", if visible { "" } else { "  (hidden in Field Console)" });
+            println!(
+                "{v:3}  {n}{}",
+                if visible {
+                    ""
+                } else {
+                    "  (hidden in Field Console)"
+                }
+            );
         }
         return Ok(());
     }
@@ -444,7 +472,13 @@ fn main() -> Result<()> {
             fs::write(&file, serde_json::to_string_pretty(&b)?)?;
             println!("saved to {}", file.display());
         }
-        Cmd::Remap { key, to, slot, force, dry_run } => {
+        Cmd::Remap {
+            key,
+            to,
+            slot,
+            force,
+            dry_run,
+        } => {
             let new = Slot::parse(&to).map_err(anyhow::Error::msg)?;
             let (raw, _) = active_keymap(&s)?;
             let mut slots = keys::slots(&raw);
@@ -481,7 +515,15 @@ fn main() -> Result<()> {
             save_state(&km)?;
             println!("factory keymap written");
         }
-        Cmd::Light { mode, brightness, speed, color, raw, dry_run, .. } => {
+        Cmd::Light {
+            mode,
+            brightness,
+            speed,
+            color,
+            raw,
+            dry_run,
+            ..
+        } => {
             let (profile, old) = s.read_light()?;
             println!("profile:    {profile}");
             println!("{old}");
@@ -517,7 +559,13 @@ fn main() -> Result<()> {
             s.write_light(profile, &new)?;
             println!("written (previous record saved to {})", f.display());
         }
-        Cmd::Rgb { set, all, clear, map, dry_run } => {
+        Cmd::Rgb {
+            set,
+            all,
+            clear,
+            map,
+            dry_run,
+        } => {
             let e = anyhow::Error::msg;
             let factory = s.read_default_keymap()?;
             let slots = keys::slots(&factory);
@@ -525,11 +573,23 @@ fn main() -> Result<()> {
             if map {
                 for (i, k) in slots.iter().enumerate().filter(|(_, k)| k.is_present()) {
                     let led = leds.get(i).copied().unwrap_or(0xFF);
-                    println!("{i:3}  {:10} LED {}", k.to_string(), if led == 0xFF { "-".into() } else { led.to_string() });
+                    println!(
+                        "{i:3}  {:10} LED {}",
+                        k.to_string(),
+                        if led == 0xFF {
+                            "-".into()
+                        } else {
+                            led.to_string()
+                        }
+                    );
                 }
                 return Ok(());
             }
-            let mut colours = if clear { Default::default() } else { load_rgb()? };
+            let mut colours = if clear {
+                Default::default()
+            } else {
+                load_rgb()?
+            };
             if let Some(c) = all {
                 let c = light::parse_rgb(&c).map_err(e)?;
                 for (i, k) in slots.iter().enumerate() {
@@ -549,7 +609,11 @@ fn main() -> Result<()> {
             let table = rgb::build_table(&colours, &leds, factory.len());
             let (profile, rec) = s.read_light()?;
             let lit = colours.values().filter(|c| **c != [0, 0, 0]).count();
-            println!("{lit} keys lit; per-key page {}; effect now {}", rec.per_key_page(), light::mode_name(rec.mode()));
+            println!(
+                "{lit} keys lit; per-key page {}; effect now {}",
+                rec.per_key_page(),
+                light::mode_name(rec.mode())
+            );
             if dry_run {
                 println!("table: {}", hex(&table));
                 return Ok(());
@@ -567,7 +631,10 @@ fn main() -> Result<()> {
                 let mut new = rec.clone();
                 new.set_mode(light::MODE_CUSTOM).map_err(e)?;
                 s.write_light(profile, &new)?;
-                println!("effect set to custom (previous lighting saved to {})", f.display());
+                println!(
+                    "effect set to custom (previous lighting saved to {})",
+                    f.display()
+                );
             }
             println!("written");
         }
@@ -592,8 +659,13 @@ fn set_key(
     let (raw, _) = active_keymap(s)?;
     let mut slots = keys::slots(&raw);
     let new = f(factory[idx]);
-    let note = macros::Play::of_slot(new).map(|(_, p)| format!(" ({p:?})")).unwrap_or_default();
-    println!("slot {idx} ({}): {} -> {new}{note}", factory[idx], slots[idx]);
+    let note = macros::Play::of_slot(new)
+        .map(|(_, p)| format!(" ({p:?})"))
+        .unwrap_or_default();
+    println!(
+        "slot {idx} ({}): {} -> {new}{note}",
+        factory[idx], slots[idx]
+    );
     if dry_run {
         return Ok(());
     }
@@ -627,14 +699,27 @@ fn run_macro(s: &device::Session, op: MacroOp) -> Result<()> {
                     .map(|(sl, _, p)| format!("{} ({p:?})", factory[*sl]))
                     .collect();
                 println!("{i:2}  {:12} {}", m.name, m.steps);
-                println!("    events: {}", macros::describe(&macros::parse(&m.steps, m.gap).map_err(anyhow::Error::msg)?));
+                println!(
+                    "    events: {}",
+                    macros::describe(&macros::parse(&m.steps, m.gap).map_err(anyhow::Error::msg)?)
+                );
                 if !keys.is_empty() {
                     println!("    keys:   {}", keys.join(", "));
                 }
             }
         }
-        MacroOp::Set { name, steps, gap, force, dry_run } => {
-            let new = SavedMacro { name: name.clone(), steps, gap };
+        MacroOp::Set {
+            name,
+            steps,
+            gap,
+            force,
+            dry_run,
+        } => {
+            let new = SavedMacro {
+                name: name.clone(),
+                steps,
+                gap,
+            };
             match saved.iter().position(|x| x.name == name) {
                 Some(i) => saved[i] = new,
                 None => saved.push(new),
@@ -655,13 +740,22 @@ fn run_macro(s: &device::Session, op: MacroOp) -> Result<()> {
             if s.wireless() {
                 // 2026-12-03: through the receiver the keyboard acknowledged every 0x15 chunk
                 // but kept its old macros (as with 0x0B per-key colours).
-                bail!("macro tables don't take effect through the 2.4 GHz receiver; plug in the USB cable and retry");
+                bail!(
+                    "macro tables don't take effect through the 2.4 GHz receiver; plug in the USB cable and retry"
+                );
             }
             s.write_macros(&table)?;
             save_macros(&saved)?;
             println!("written; bind it with `nuphy75 macro bind KEY {name}`");
         }
-        MacroOp::Bind { key, name, index, play, force, dry_run } => {
+        MacroOp::Bind {
+            key,
+            name,
+            index,
+            play,
+            force,
+            dry_run,
+        } => {
             let i = match (name, index) {
                 (Some(n), _) => macro_index(&saved, &n)? as u8,
                 (None, Some(i)) => i,
@@ -670,7 +764,11 @@ fn run_macro(s: &device::Session, op: MacroOp) -> Result<()> {
             let play = macros::Play::parse(&play).map_err(anyhow::Error::msg)?;
             set_key(s, &key, |_| play.slot(i), force, dry_run)?;
         }
-        MacroOp::Push { file, force, dry_run } => {
+        MacroOp::Push {
+            file,
+            force,
+            dry_run,
+        } => {
             if let Some(f) = &file {
                 saved = serde_json::from_str(&fs::read_to_string(f)?)?;
             }
@@ -688,7 +786,9 @@ fn run_macro(s: &device::Session, op: MacroOp) -> Result<()> {
             }
             macro_guard(force)?;
             if s.wireless() {
-                bail!("macro tables don't take effect through the 2.4 GHz receiver; plug in the USB cable and retry");
+                bail!(
+                    "macro tables don't take effect through the 2.4 GHz receiver; plug in the USB cable and retry"
+                );
             }
             s.write_macros(&table)?;
             if file.is_some() || !macros_file()?.exists() {
@@ -696,10 +796,18 @@ fn run_macro(s: &device::Session, op: MacroOp) -> Result<()> {
             }
             println!("written");
         }
-        MacroOp::Unbind { key, force, dry_run } => {
+        MacroOp::Unbind {
+            key,
+            force,
+            dry_run,
+        } => {
             set_key(s, &key, |factory| factory, force, dry_run)?;
         }
-        MacroOp::Rm { name, force, dry_run } => {
+        MacroOp::Rm {
+            name,
+            force,
+            dry_run,
+        } => {
             let r = macro_index(&saved, &name)? as u8;
             saved.remove(r as usize);
             let factory = keys::slots(&s.read_default_keymap()?);
@@ -726,7 +834,9 @@ fn run_macro(s: &device::Session, op: MacroOp) -> Result<()> {
             }
             macro_guard(force)?;
             if s.wireless() {
-                bail!("macro tables don't take effect through the 2.4 GHz receiver; plug in the USB cable and retry");
+                bail!(
+                    "macro tables don't take effect through the 2.4 GHz receiver; plug in the USB cable and retry"
+                );
             }
             if changed {
                 keymap_guard(force)?;

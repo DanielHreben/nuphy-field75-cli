@@ -145,7 +145,7 @@ Reads at 0x1e/0x3c/0x5a do **not** look like the same struct, and the write uses
   `~/.nuphy75/backups/light-p<profile>-<ts>.hex`.
 - [observation, hardware] 2026-12-02: first lighting write, `light --color ff0000`. Every chunk was
   acknowledged, and 0x05 now reads back `00 01 02 02 00 00 ff 00 00 07 …`: only bytes 6–8 changed.
-  So 0x06 does persist, unlike 0x09 vs 0x07. **The user confirmed the LEDs turned red: lighting write verified.**
+  So 0x06 does persist, unlike 0x09 vs 0x07. **Confirmed on hardware: the LEDs turned red: lighting write verified.**
   Previous record: `~/.nuphy75/backups/light-p0-1796214405.hex`.
 
 ### Earlier notes
@@ -204,12 +204,12 @@ Reads at 0x1e/0x3c/0x5a do **not** look like the same struct, and the write uses
   BEGIN/END answer status 0xFF. The CLI picks the interface whose keyboard answers (0xAA → 0xFF
   means receiver; otherwise an info read with the aa55 header means cable) and skips 0xAA when wired.
 - [observation, hardware] 2026-12-02, over the cable: `rgb --clear --all 000000 Esc=ff0000
-  W=00ff00` sent the 510-byte 0x0B table at page 0 and set the effect to 0x15. **The user confirmed
+  W=00ff00` sent the 510-byte 0x0B table at page 0 and set the effect to 0x15. **Confirmed on hardware:
   only Esc lit red and W green, everything else dark: per-key write verified.**
 - CLI: `nuphy75 rgb` uses 0x1B when it is non-zero, caches it in `~/.nuphy75/led-table.hex`, and
   otherwise falls back to the cache or the built-in table.
 - [observation, hardware] 2026-12-02, through the receiver: the same kind of 0x0B write (Esc blue,
-  Space magenta) was acknowledged chunk by chunk, but **the LEDs did not change** (the user confirmed).
+  Space magenta) was acknowledged chunk by chunk, but **the LEDs did not change** (confirmed on hardware).
 - [observation] This matches the code. +0xec8 is Field Console's connection-mode flag: toggling it to 0
   calls FUN_0047ae40(1), cable mode with 0x38 chunks. The single-key update FUN_0049e580 sends 0x0B
   only when +0xec8 == 0, so the app never sends per-key colours over the receiver.
@@ -322,35 +322,34 @@ Supporting functions:
 Link: 2.4 GHz receiver (cable not plugged in; the receiver enumerates as "USB Receiver" plus "NuPhy Field75").
 - `macro set hello "down:LShift H up:LShift I"`: 46-byte table, every 0x15 chunk acknowledged.
 - `macro bind Home hello`: keymap written with Home = `70 00 00`.
-- Pressing Home played the macro **already on the keyboard at index 0** (the user's Field Console
+- Pressing Home played the macro **already on the keyboard at index 0** (a Field Console
   macro: Spotlight, then types "finder"), not "Hi". Observation: the keymap write applied, the
   macro table write did not. Inference: like 0x0B and 0x1B, the receiver does not pass 0x15 on,
   although Field Console's code sends it in both modes. Unverified over the cable.
-- Side effect: the keymap write was built from the factory map + nuphy75's state, so the user's
+- Side effect: the keymap write was built from the factory map + nuphy75's state, so the existing
   Field Console macro-key bindings were reset to factory. The macro definitions appear to be
   still on the keyboard (index 0 plays). nuphy75 now needs `--force` for a first keymap or
   macro-table write, refuses 0x15 over the receiver, and has `macro bind KEY --index N` /
   `macro unbind KEY` for rebinding macros it did not write.
 
-### Rebuild of the user's macro keys (2026-12-03) — verified
+### Rebuild of the tester's macro keys (2026-12-03) — verified
 Through the receiver, keymap writes only (`macro bind KEY --index N`). Binding a known key to
-index N and pressing it identified the user's Field Console macros: 0 Finder, 1 Firefox,
-2 VS Code, 3 iTerm, 4 Claude, 5 Codex, 6 Opencode. Then G1–G7 were bound, assuming G-key N's
+index N and pressing it identified each existing Field Console macro (seven app launchers). Then G1–G7 were bound, assuming G-key N's
 factory slot is `d0 a2 0N`: slots #97–#100 (col 16, rows 1–4) = G1–G4, #29/#35/#47 (row 5) =
-G5–G7, #53 = `d0 a2 08` = G8 (verified 2026-12-03: bound to a Safari macro, the user confirmed it works). **The user confirmed every G key
+G5–G7, #53 = `d0 a2 08` = G8 (verified 2026-12-03: bound to a Safari macro, confirmed on hardware). **Confirmed on hardware: every G key
 opens the right app**, so `d0 a2 0N` = GN is verified for N = 1..8; `keymap` now shows these as G1–G8.
 
 ### 0x15 over the USB cable — verified (2026-12-03)
 `macro push` wrote 7 macros (666 bytes, 24-byte chunks, one BEGIN…END) over the cable; every
 chunk was acknowledged. The VS Code macro was changed to type "visual studio code" so the new
-table could be told apart from the old one. **The user confirmed G3 typed it and all seven G keys
+table could be told apart from the old one. **Confirmed on hardware: G3 typed it and all seven G keys
 open the right apps.** So the blob layout, event types 9/0x0A and the "delay after event"
 reading all work in practice, and the old macros were replaced. Together with the receiver log
 above: 0x15 works over the cable, not through the receiver.
 
 ### Input-source key (2026-12-03) — verified
 G8 (slot #53) set to the consumer slot `30 9d 02` (HID consumer usage 0x029D, "AC Next Keyboard
-Layout Select"; CLI name `NextLayout`) through the receiver. **The user confirmed pressing it switches the
-macOS input source** (Australian ↔ Ukrainian-PC; the Mac has "Press 🌐 key to: Change Input Source",
+Layout Select"; CLI name `NextLayout`) through the receiver. **Confirmed on hardware: pressing it switches the
+macOS input source** (between two layouts; the Mac has "Press 🌐 key to: Change Input Source",
 and Ctrl+Space is disabled). So the firmware passes 16-bit consumer usages above 0xFF, and macOS
 treats 0x029D like the Globe key.

@@ -17,7 +17,9 @@ pub type SlotColours = BTreeMap<usize, Rgb>;
 pub fn build_table(colours: &SlotColours, led_of_slot: &[u8], len: usize) -> Vec<u8> {
     let mut t = vec![0u8; len];
     for (&slot, rgb) in colours {
-        let Some(&led) = led_of_slot.get(slot) else { continue };
+        let Some(&led) = led_of_slot.get(slot) else {
+            continue;
+        };
         let i = led as usize * 3;
         if led != 0xFF && i + 3 <= len {
             t[i..i + 3].copy_from_slice(rgb);

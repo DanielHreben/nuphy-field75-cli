@@ -113,7 +113,10 @@ impl Reply {
             return Err(ReplyError::Short(raw.len()));
         }
         if raw[3] != req.command() {
-            return Err(ReplyError::WrongCommand { sent: req.command(), got: raw[3] });
+            return Err(ReplyError::WrongCommand {
+                sent: req.command(),
+                got: raw[3],
+            });
         }
         if matches!(raw[7], 0xFE | 0xFF) {
             return Err(ReplyError::Device(raw[7]));
@@ -129,7 +132,10 @@ impl Reply {
 }
 
 pub fn hex(b: &[u8]) -> String {
-    b.iter().map(|x| format!("{x:02x}")).collect::<Vec<_>>().join(" ")
+    b.iter()
+        .map(|x| format!("{x:02x}"))
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 #[cfg(test)]
@@ -137,7 +143,9 @@ mod tests {
     use super::*;
 
     fn unhex(s: &str) -> Vec<u8> {
-        s.split_whitespace().map(|h| u8::from_str_radix(h, 16).unwrap()).collect()
+        s.split_whitespace()
+            .map(|h| u8::from_str_radix(h, 16).unwrap())
+            .collect()
     }
 
     // Bytes captured from the real keyboard on 2026-12-02.
@@ -166,13 +174,25 @@ mod tests {
     fn reply_ok_and_errors() {
         let req = Request::read(Command::Info, 0, 0x22);
         let ok = unhex("04 00 00 03 22 00 00 01 aa 55 00 00 ff aa 18 00");
-        assert_eq!(Reply::parse(&req, &ok).unwrap().payload(4), &[0xaa, 0x55, 0, 0]);
+        assert_eq!(
+            Reply::parse(&req, &ok).unwrap().payload(4),
+            &[0xaa, 0x55, 0, 0]
+        );
         let mut bad = ok.clone();
         bad[7] = 0xFF;
-        assert_eq!(Reply::parse(&req, &bad).err(), Some(ReplyError::Device(0xFF)));
+        assert_eq!(
+            Reply::parse(&req, &bad).err(),
+            Some(ReplyError::Device(0xFF))
+        );
         let mut wrong = ok.clone();
         wrong[3] = 0x07;
-        assert!(matches!(Reply::parse(&req, &wrong), Err(ReplyError::WrongCommand { .. })));
-        assert_eq!(Reply::parse(&req, &ok[..4]).err(), Some(ReplyError::Short(4)));
+        assert!(matches!(
+            Reply::parse(&req, &wrong),
+            Err(ReplyError::WrongCommand { .. })
+        ));
+        assert_eq!(
+            Reply::parse(&req, &ok[..4]).err(),
+            Some(ReplyError::Short(4))
+        );
     }
 }
