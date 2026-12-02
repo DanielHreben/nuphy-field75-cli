@@ -13,3 +13,17 @@
 - Source: https://nuphy.com/pages/field-console -> Google Drive file 1H8VJJB6xqBfOk_HuHZRzrx7zDGzgkk0B
 - File: `Field Console Driver.exe`, 29,638,488 bytes, PE32 x86 GUI
 - SHA-256: 35c5fdb8d6a0f301aad5a4c3fc8d9165caea54d019284e36864a7acce4398b01
+
+## Installer unpacking (static, nothing executed)
+- Outer installer: NSIS v2.46.5-Unicode (requireAdministrator). Unpacked with 7-Zip -> `app.7z` -> app tree.
+- Main app: `Field Console Driver.exe` (3,368,984 bytes, PE32 x86, C++ / DuiLib UI),
+  SHA-256 18e4d52df12e1aa030aaff7c2bb16ccd0297770eab59590de3583b8c7a64919a.
+- HID access is in the main exe (imports): SetupDiGetClassDevsW/EnumDeviceInterfaces, HidD_GetAttributes,
+  HidD_GetPreparsedData, HidP_GetCaps, HidD_SetOutputReport, CreateFileW, WriteFile/ReadFile + GetOverlappedResult.
+  -> Config is sent as HID output reports (WriteFile / HidD_SetOutputReport), replies read via ReadFile.
+- `DefaultData/Keyboard.json` is a generic OEM template (VID 0x0C45 / PID 0x1007, chip "VS11K09A"),
+  not the Field75's IDs. Contains lighting (mode/speed/brightness/RGB), key list (130 keys), system
+  settings (polling rate, repeat, Win-lock) — a hint of which settings the protocol covers.
+- `Update/…NRF52833_…TK01-KB_CS5BB0_V0108_20230705.exe`: firmware updater; the board/receiver use a
+  Nordic nRF52833. (Not to be run; flashing is out of scope.)
+- `osConfLib.dll` (x86/x64): separate SetupDi/DeviceIoControl helper — purpose TBD.
