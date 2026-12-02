@@ -188,6 +188,17 @@ impl Session<'_> {
         self.write_at(Command::PerKeyRgbWrite, page as usize * 0x200, table)
     }
 
+    /// 0x15: the whole macro table at offset 0 (FUN_00491470 → FUN_00479530).
+    /// Field Console refuses tables larger than `info[6] * 0x80` bytes.
+    pub fn write_macros(&self, table: &[u8]) -> Result<()> {
+        let cap = self.info()?[6] as usize * 0x80;
+        if table.len() > cap {
+            bail!("macro table is {} bytes, the keyboard holds {cap}", table.len());
+        }
+        self.kb.link_ready()?;
+        self.write_block(Command::MacroWrite, table)
+    }
+
     pub fn write_keymap(&self, data: &[u8]) -> Result<()> {
         let n = self.keymap_len()?;
         if data.len() != n {

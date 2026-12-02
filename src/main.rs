@@ -98,6 +98,88 @@ enum Cmd {
         #[arg(long)]
         dry_run: bool,
     },
+    /// Keyboard macros (kept in ~/.nuphy75/macros.json; the keyboard can't report them)
+    Macro {
+        #[command(subcommand)]
+        op: MacroOp,
+    },
+}
+
+#[derive(Subcommand)]
+enum MacroOp {
+    /// List saved macros and the keys bound to them
+    List,
+    /// Add or replace a macro and write the macro table
+    Set {
+        name: String,
+        /// Steps, e.g. "LCtrl+C 50ms LCtrl+V", "down:LShift H I up:LShift", "mouse-left"
+        steps: String,
+        /// Delay after each event in ms, unless a step sets it
+        #[arg(long, default_value_t = 10)]
+        gap: u16,
+        #[arg(long)]
+        dry_run: bool,
+    },
+    /// Make a key play a macro (writes the keymap)
+    Bind {
+        /// Key name as in `keymap --default`, or #SLOT
+        key: String,
+        /// Macro name
+        name: String,
+        /// normal, release-stop, press, release-now, or a repeat count 1..=255
+        #[arg(long, default_value = "normal")]
+        play: String,
+        #[arg(long)]
+        dry_run: bool,
+    },
+    /// Delete a macro; keys bound to it get their factory function back
+    Rm {
+        name: String,
+        #[arg(long)]
+        dry_run: bool,
+    },
+}
+
+#[derive(Serialize, Deserialize, Clone)]
+struct SavedMacro {
+    name: String,
+    steps: String,
+    gap: u16,
+}
+
+fn macros_file() -> Result<PathBuf> {
+    Ok(state_file()?.with_file_name("macros.json"))
+}
+
+fn load_macros() -> Result<Vec<SavedMacro>> {
+    let f = macros_file()?;
+    if !f.exists() {
+        return Ok(Vec::new());
+    }
+    Ok(serde_json::from_str(&fs::read_to_string(f)?)?)
+}
+
+fn save_macros(m: &[SavedMacro]) -> Result<()> {
+    let f = macros_file()?;
+    if f.exists() {
+        fs::copy(&f, backup_dir()?.join(format!("macros-{}.json", timestamp())))?;
+    }
+    fs::write(f, serde_json::to_string_pretty(m)?)?;
+    Ok(())
+}
+
+fn macro_table(m: &[SavedMacro]) -> Result<Vec<u8>> {
+    let ev = m
+        .iter()
+        .map(|x| macros::parse(&x.steps, x.gap).map_err(|e| anyhow::anyhow!("macro '{}': {e}", x.name)))
+        .collect::<Result<Vec<_>>>()?;
+    macros::encode(&ev).map_err(anyhow::Error::msg)
+}
+
+fn macro_index(m: &[SavedMacro], name: &str) -> Result<usize> {
+    m.iter()
+        .position(|x| x.name == name)
+        .with_context(|| format!("no macro named '{name}' (see `macro list`)"))
 }
 
 #[derive(Serialize, Deserialize, Default)]
@@ -428,6 +510,116 @@ fn main() -> Result<()> {
                 println!("effect set to custom (previous lighting saved to {})", f.display());
             }
             println!("written");
+        }
+        Cmd::Macro { op } => run_macro(&s, op)?,
+    }
+    Ok(())
+}
+
+fn run_macro(s: &device::Session, op: MacroOp) -> Result<()> {
+    let mut saved = load_macros()?;
+    match op {
+        MacroOp::List => {
+            let (km, _) = active_keymap(s)?;
+            let factory = keys::slots(&s.read_default_keymap()?);
+            let bound: Vec<(usize, u8, macros::Play)> = keys::slots(&km)
+                .iter()
+                .enumerate()
+                .filter_map(|(i, sl)| macros::Play::of_slot(*sl).map(|(m, p)| (i, m, p)))
+                .collect();
+            if saved.is_empty() {
+                println!("no macros saved");
+            }
+            for (i, m) in saved.iter().enumerate() {
+                let keys: Vec<String> = bound
+                    .iter()
+                    .filter(|(_, mi, _)| *mi as usize == i)
+                    .map(|(sl, _, p)| format!("{} ({p:?})", factory[*sl]))
+                    .collect();
+                println!("{i:2}  {:12} {}", m.name, m.steps);
+                println!("    events: {}", macros::describe(&macros::parse(&m.steps, m.gap).map_err(anyhow::Error::msg)?));
+                if !keys.is_empty() {
+                    println!("    keys:   {}", keys.join(", "));
+                }
+            }
+        }
+        MacroOp::Set { name, steps, gap, dry_run } => {
+            let new = SavedMacro { name: name.clone(), steps, gap };
+            match saved.iter().position(|x| x.name == name) {
+                Some(i) => saved[i] = new,
+                None => saved.push(new),
+            }
+            if saved.len() > u8::MAX as usize {
+                bail!("too many macros");
+            }
+            let table = macro_table(&saved)?;
+            let i = macro_index(&saved, &name)?;
+            let ev = macros::parse(&saved[i].steps, gap).map_err(anyhow::Error::msg)?;
+            println!("macro {i} '{name}': {}", macros::describe(&ev));
+            println!("table: {} macros, {} bytes", saved.len(), table.len());
+            if dry_run {
+                println!("{}", hex(&table));
+                return Ok(());
+            }
+            s.write_macros(&table)?;
+            save_macros(&saved)?;
+            println!("written; bind it with `nuphy75 macro bind KEY {name}`");
+        }
+        MacroOp::Bind { key, name, play, dry_run } => {
+            let i = macro_index(&saved, &name)?;
+            let play = macros::Play::parse(&play).map_err(anyhow::Error::msg)?;
+            let factory = keys::slots(&s.read_default_keymap()?);
+            let idx = find_slot(&factory, &key)?;
+            let (raw, _) = active_keymap(s)?;
+            let mut slots = keys::slots(&raw);
+            let old = *slots.get(idx).context("slot out of range")?;
+            if !factory[idx].is_present() {
+                bail!("slot {idx} has no key");
+            }
+            let new = play.slot(i as u8);
+            println!("slot {idx} ({}): {old} -> {new} ({play:?})", factory[idx]);
+            if dry_run {
+                return Ok(());
+            }
+            slots[idx] = new;
+            let encoded = keys::encode_all(&slots);
+            s.write_keymap(&encoded)?;
+            save_state(&encoded)?;
+            println!("written");
+        }
+        MacroOp::Rm { name, dry_run } => {
+            let r = macro_index(&saved, &name)? as u8;
+            saved.remove(r as usize);
+            let factory = keys::slots(&s.read_default_keymap()?);
+            let (raw, _) = active_keymap(s)?;
+            let mut slots = keys::slots(&raw);
+            let mut changed = false;
+            // As FUN_00490e80 does: keys on a removed macro revert, later indices shift down.
+            for (i, sl) in slots.iter_mut().enumerate() {
+                if let Some((m, p)) = macros::Play::of_slot(*sl) {
+                    if m == r {
+                        println!("slot {i}: unbound, back to {}", factory[i]);
+                        *sl = factory[i];
+                        changed = true;
+                    } else if m > r {
+                        *sl = p.slot(m - 1);
+                        changed = true;
+                    }
+                }
+            }
+            let table = macro_table(&saved)?;
+            println!("table: {} macros, {} bytes", saved.len(), table.len());
+            if dry_run {
+                return Ok(());
+            }
+            s.write_macros(&table)?;
+            save_macros(&saved)?;
+            if changed {
+                let encoded = keys::encode_all(&slots);
+                s.write_keymap(&encoded)?;
+                save_state(&encoded)?;
+            }
+            println!("removed '{name}'");
         }
     }
     Ok(())
