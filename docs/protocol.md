@@ -347,3 +347,10 @@ table could be told apart from the old one. **The user confirmed G3 typed it and
 open the right apps.** So the blob layout, event types 9/0x0A and the "delay after event"
 reading all work in practice, and the old macros were replaced. Together with the receiver log
 above: 0x15 works over the cable, not through the receiver.
+
+### Input-source key (2026-12-03) — verified
+G8 (slot #53) set to the consumer slot `30 9d 02` (HID consumer usage 0x029D, "AC Next Keyboard
+Layout Select"; CLI name `NextLayout`) through the receiver. **The user confirmed pressing it switches the
+macOS input source** (Australian ↔ Ukrainian-PC; the Mac has "Press 🌐 key to: Change Input Source",
+and Ctrl+Space is disabled). So the firmware passes 16-bit consumer usages above 0xFF, and macOS
+treats 0x029D like the Globe key.
