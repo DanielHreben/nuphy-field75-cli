@@ -5,7 +5,7 @@ NuPhy's Windows-only "Field Console" utility (v1.0.1).
 
 ## Build
 ```
-cargo build --release   # binary: target/release/nuphy75
+cargo install --path .   # installs ~/.cargo/bin/nuphy75 (rerun after pulling changes)
 ```
 Run it from a terminal that has **Input Monitoring** permission (System Settings → Privacy & Security).
 
