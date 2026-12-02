@@ -145,7 +145,7 @@ Reads at 0x1e/0x3c/0x5a do **not** look like the same struct, and the write uses
   `~/.nuphy75/backups/light-p<profile>-<ts>.hex`.
 - [observation, hardware] 2026-12-02: first lighting write, `light --color ff0000`. Every chunk was
   acknowledged, and 0x05 now reads back `00 01 02 02 00 00 ff 00 00 07 …`: only bytes 6–8 changed.
-  So 0x06 does persist, unlike 0x09 vs 0x07. Physical LED colour: awaiting the user's confirmation.
+  So 0x06 does persist, unlike 0x09 vs 0x07. **The user confirmed the LEDs turned red: lighting write verified.**
   Previous record: `~/.nuphy75/backups/light-p0-1796214405.hex`.
 
 ### Earlier notes
