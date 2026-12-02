@@ -3,6 +3,7 @@
 mod device;
 mod keys;
 mod light;
+mod macros;
 mod packet;
 mod rgb;
 

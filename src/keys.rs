@@ -7,6 +7,10 @@ pub const SLOT_LEN: usize = 3;
 
 const T_KEY: u8 = 0x20;
 const T_CONSUMER: u8 = 0x30;
+/// `70 index mode`: play macro `index` (see macros::Play).
+pub const T_MACRO: u8 = 0x70;
+/// `71 index times`: play macro `index` a number of times.
+pub const T_MACRO_TIMES: u8 = 0x71;
 
 const MODS: [(u8, &str); 8] = [
     (0x01, "LCtrl"), (0x02, "LShift"), (0x04, "LAlt"), (0x08, "LGui"),
@@ -99,6 +103,7 @@ impl fmt::Display for Slot {
                 Some((_, n)) => write!(f, "{n}"),
                 None => write!(f, "Media:{u:#x}"),
             },
+            Slot::Raw([T_MACRO | T_MACRO_TIMES, i, _]) => write!(f, "Macro{i}"),
             Slot::Raw(b) => write!(f, "[{:02x}{:02x}{:02x}]", b[0], b[1], b[2]),
         }
     }
