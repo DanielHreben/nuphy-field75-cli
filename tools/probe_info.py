@@ -33,7 +33,7 @@ def xfer(dev, pkt, timeout_ms=500):
     return bytes(reply)
 
 
-def main():
+def open_config():
     paths = [d["path"] for d in hid.enumerate(VID, PID)
              if d["usage_page"] == USAGE_PAGE and d["usage"] == USAGE]
     if not paths:
@@ -43,6 +43,11 @@ def main():
     ctypes.CDLL(hid.__file__).hid_darwin_set_open_exclusive(0)
     dev = hid.device()
     dev.open_path(paths[0])
+    return dev
+
+
+def main():
+    dev = open_config()
     try:
         for name, pkt in [("begin 0x01", packet(0x01)),
                           ("info 0x03", packet(0x03, length=0x22)),
