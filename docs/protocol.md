@@ -337,8 +337,8 @@ Through the receiver, keymap writes only (`macro bind KEY --index N`). Binding a
 index N and pressing it identified the user's Field Console macros: 0 Finder, 1 Firefox,
 2 VS Code, 3 iTerm, 4 Claude, 5 Codex, 6 Opencode. Then G1–G7 were bound, assuming G-key N's
 factory slot is `d0 a2 0N`: slots #97–#100 (col 16, rows 1–4) = G1–G4, #29/#35/#47 (row 5) =
-G5–G7, #53 = `d0 a2 08` (G8, not on this board, or unused). **The user confirmed every G key
-opens the right app**, so `d0 a2 0N` = GN is verified for N = 1..7; `keymap` now shows these as G1–G8.
+G5–G7, #53 = `d0 a2 08` = G8 (verified 2026-12-03: bound to a Safari macro, the user confirmed it works). **The user confirmed every G key
+opens the right app**, so `d0 a2 0N` = GN is verified for N = 1..8; `keymap` now shows these as G1–G8.
 
 ### 0x15 over the USB cable — verified (2026-12-03)
 `macro push` wrote 7 macros (666 bytes, 24-byte chunks, one BEGIN…END) over the cable; every
