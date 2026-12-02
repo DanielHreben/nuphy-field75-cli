@@ -196,7 +196,19 @@ Reads at 0x1e/0x3c/0x5a do **not** look like the same struct, and the write uses
 - [unknown] Whether 0x1B returns real data over a USB cable (the receiver may not relay it), or
   whether this firmware leaves it empty. No other LED map exists in the shipped files
   (keyboarddevice.xml only has UI key buttons).
-- CLI: `nuphy75 rgb` is implemented but refuses to write while 0x1B is all zero.
+- [observation, hardware, read-only] **Over the USB cable 0x1B returns the real table**:
+  an identity map (LED index = slot index) for the 125 slots below 125 that hold a physical key,
+  0xFF for slots without one, and zeros from slot 125 on. Saved as
+  `tests/fixtures/led-table-2026-12-02.hex`. The receiver does not relay it.
+- [observation, hardware] Wired-mode replies differ: 0xAA answers byte 8 = 0x00 (not 0xFF), and
+  BEGIN/END answer status 0xFF. The CLI picks the interface whose keyboard answers (0xAA → 0xFF
+  means receiver; otherwise an info read with the aa55 header means cable) and skips 0xAA when wired.
+- [observation, hardware] 2026-12-02, over the cable: `rgb --clear --all 000000 Esc=ff0000
+  W=00ff00` sent the 510-byte 0x0B table at page 0 and set the effect to 0x15. **The user confirmed
+  only Esc lit red and W green, everything else dark: per-key write verified.**
+- CLI: `nuphy75 rgb` uses 0x1B when it is non-zero, caches it in `~/.nuphy75/led-table.hex`, and
+  otherwise falls back to the cache or the built-in table. Per-key writes through the receiver are
+  untested.
 
 ### 0x15 — macro table write (FUN_00479530, callers FUN_00491470 / FUN_004a3c50)
 Blob, written in chunks from offset 0:
