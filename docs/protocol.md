@@ -274,7 +274,7 @@ No macro read command was found.
 | 0x07 | factory keymap | static + observed | yes |
 | 0x09 | keymap write | static + observed (physical) | yes |
 | 0x0B | per-key RGB | static | no |
-| 0x15 | macros | static; not applied over receiver (2026-12-03) | yes (cable only) |
+| 0x15 | macros | static + verified over cable (2026-12-03); not applied over receiver | yes (cable only) |
 | 0x17 | shoot-key data | static | no (out of scope) |
 | 0x1A | 6-byte status | static | no |
 | 0x1B | per-slot LED-index table | static + observed (zeros) | no |
@@ -339,3 +339,11 @@ index N and pressing it identified the user's Field Console macros: 0 Finder, 1 
 factory slot is `d0 a2 0N`: slots #97–#100 (col 16, rows 1–4) = G1–G4, #29/#35/#47 (row 5) =
 G5–G7, #53 = `d0 a2 08` (G8, not on this board, or unused). **The user confirmed every G key
 opens the right app**, so `d0 a2 0N` = GN is verified for N = 1..7; `keymap` now shows these as G1–G8.
+
+### 0x15 over the USB cable — verified (2026-12-03)
+`macro push` wrote 7 macros (666 bytes, 24-byte chunks, one BEGIN…END) over the cable; every
+chunk was acknowledged. The VS Code macro was changed to type "visual studio code" so the new
+table could be told apart from the old one. **The user confirmed G3 typed it and all seven G keys
+open the right apps.** So the blob layout, event types 9/0x0A and the "delay after event"
+reading all work in practice, and the old macros were replaced. Together with the receiver log
+above: 0x15 works over the cable, not through the receiver.
