@@ -10,7 +10,16 @@ path follows what that app does, and each was checked on a real keyboard.
 
 ## Install
 
-Requires Rust (stable):
+**Prebuilt binary** (universal: Apple Silicon and Intel, macOS 11+): download
+`nuphy75-…-macos-universal.tar.gz` from [Releases](https://github.com/DanielHreben/nuphy-field75-cli/releases), then:
+
+```bash
+tar xzf nuphy75-v0.1.0-macos-universal.tar.gz
+xattr -d com.apple.quarantine nuphy75-v0.1.0-macos-universal/nuphy75   # unsigned binary
+sudo mv nuphy75-v0.1.0-macos-universal/nuphy75 /usr/local/bin/
+```
+
+**From source** (Rust stable):
 
 ```bash
 cargo install --git https://github.com/DanielHreben/nuphy-field75-cli
