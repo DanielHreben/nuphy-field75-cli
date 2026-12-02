@@ -230,8 +230,30 @@ Macro: `u16 event_count, u16 0`, then `event_count` × 4-byte events.
 Event (FUN_00447d80, JSON "MacroInfo" fields): `[0..1] Delay ms (u16 LE)`,
 `[2] Type | 0x80 if Action == "down"`, `[3] Button (key code)`.
 Capacity check: `info[6] * 0x80` bytes (info[6] = 0x18 → 3072 B on the tested board).
-Keys bound to macros use slot type `'p'` (0x70) or `'q'` (0x71) with byte 1 = macro index
-(FUN_00490e80 / FUN_004a32e0; difference between p and q TBD, likely repeat mode).
+Header bytes 2–3 of each macro are left uninitialised by Field Console (FUN_00605e90 buffer);
+nuphy75 writes 0. The total is `0x10 + N*6 + Σ events*4` (FUN_00491470: `N*6`, then `+= events*4`).
+Session: BEGIN (FUN_00478950), 0xAA if wireless, chunks, END (FUN_00478b60), all inside
+FUN_00491470, gated only on the device-open flag (FUN_00430940 = `+0x14`), not on cable mode.
+Each chunk is accepted unless reply byte 7 is 0xFE/0xFF (FUN_00479530) — observation.
+
+**Event type / button** (observation: recorder lookup tables, 6-byte rows `[VK u16, 0x20, mod, usage, 0]`):
+| type | button | table |
+|---|---|---|
+| 0x09 | HID modifier bit (LCtrl 01, LShift 02, LAlt 04, LGui 08, RCtrl 10 … RGui 80) | 0x6c4ea0 rows 0–7, byte +3 |
+| 0x0A | HID keyboard usage (A = 04, 1 = 1E, Enter = 28) | 0x6c4ea0 rows 8+, byte +4 |
+| 0x01 | mouse button bit (left 01, right 02, middle 04, back 08, forward 10) | 0x6c4e40, byte +3 |
+Rows checked: VK 0xA2 (LCtrl) → `a2 00 20 01 00 00`, VK 0x41 (A) → `41 00 20 00 04 00`.
+Whether the delay is applied before or after its event: unknown (nuphy75 treats it as "after").
+
+**Macro keys — resolved (2026-12-03, observation).** FUN_00410720 case 9 builds the slot from the
+key-settings UI, FUN_00411320 decodes it, FUN_00490e80 copies in-memory `+2,+3,+4` to the wire:
+| slot | meaning |
+|---|---|
+| `70 i m` | play macro i; m = index in the "release" combo: 0 Regular, 1 Release Stop, 2 Press Down, 3 Release Immediately |
+| `71 i n` | play macro i, "Stop after the specified number of times", n = 1..255 (`keyset_macro_cycle_edit`) |
+What the firmware does in modes 0–3 is known only from those labels (inference).
+FUN_00490e80 renumbers macro indices to their position in the table being written and resets
+keys whose macro is gone to their factory slot (`+6..+10`).
 No macro read command was found.
 
 ### 0x17 — "ShootData" upload (FUN_004797c0, caller FUN_004a4d10)
@@ -252,7 +274,7 @@ No macro read command was found.
 | 0x07 | factory keymap | static + observed | yes |
 | 0x09 | keymap write | static + observed (physical) | yes |
 | 0x0B | per-key RGB | static | no |
-| 0x15 | macros | static | no |
+| 0x15 | macros | static; not applied over receiver (2026-12-03) | yes (cable only) |
 | 0x17 | shoot-key data | static | no (out of scope) |
 | 0x1A | 6-byte status | static | no |
 | 0x1B | per-slot LED-index table | static + observed (zeros) | no |
@@ -290,8 +312,22 @@ Supporting functions:
 |---|---|---|
 | unk_47acf25c07bf2a21fd259d382c98c4c8628c950cf24593579f63fa21410ef356 | lighting | per-profile offset — **resolved in docs**: `p*0x1E` for both read and write in the keyboard class |
 | unk_455118858605e9ea4adc728bca43f09c65de0a58288e283272ede834882febb7 | lighting | which 0x06 layout is Field75's — **resolved in docs** (keyboard class, 0x1E @ p*0x1E); REA status not updated |
-| unk_d1552a31f96131c157da8a90b2845e5949fa4c6f578c2c566c1c020e86b9b330 | macro | 'p' (0x70) vs 'q' (0x71) macro key types |
+| unk_d1552a31f96131c157da8a90b2845e5949fa4c6f578c2c566c1c020e86b9b330 | macro | 'p' (0x70) vs 'q' (0x71) — **resolved in docs** (release mode vs repeat count) |
 | unk_f143ffa7b90725668bae15211294dfde4d6ac11babd9a998319885fb5121d90b | command | meaning of 0x1C |
 | unk_fbe5e8ef27765d2ad282afde07a4eb60b7baf505a1f720a5087d0b0166ca96a7 | command | purpose of the 0x1B per-slot table |
 | unk_96221392234406aad2692d0c03a17c6f354badfb5e5f70943ad4d98d4260be05 | keymap | 0x09 `param_2 == 0` guard |
 | unk_9128844fb70a6b52042131dec3faa995c098985e53e7a86d660ccaa89f0ea92b | command | meaning of the 6-byte 0x1A status |
+
+## Macro write over the receiver — hardware log (2026-12-03)
+Link: 2.4 GHz receiver (cable not plugged in; the receiver enumerates as "USB Receiver" plus "NuPhy Field75").
+- `macro set hello "down:LShift H up:LShift I"`: 46-byte table, every 0x15 chunk acknowledged.
+- `macro bind Home hello`: keymap written with Home = `70 00 00`.
+- Pressing Home played the macro **already on the keyboard at index 0** (the user's Field Console
+  macro: Spotlight, then types "finder"), not "Hi". Observation: the keymap write applied, the
+  macro table write did not. Inference: like 0x0B and 0x1B, the receiver does not pass 0x15 on,
+  although Field Console's code sends it in both modes. Unverified over the cable.
+- Side effect: the keymap write was built from the factory map + nuphy75's state, so the user's
+  Field Console macro-key bindings were reset to factory. The macro definitions appear to be
+  still on the keyboard (index 0 plays). nuphy75 now needs `--force` for a first keymap or
+  macro-table write, refuses 0x15 over the receiver, and has `macro bind KEY --index N` /
+  `macro unbind KEY` for rebinding macros it did not write.

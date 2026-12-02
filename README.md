@@ -20,7 +20,14 @@ nuphy75 light [--raw]              # current profile: effect, brightness, speed,
 nuphy75 light --color ff0000       # also --mode NAME, --brightness 0-4, --speed 0-4, --dry-run
 nuphy75 light --modes              # list effect names
 nuphy75 rgb Esc=ff0000 W=00ff00    # per-key colours; --all RRGGBB, --clear, --map, --dry-run
+nuphy75 macro set copy "LCtrl+C"   # steps: KEY, MOD+KEY, down:KEY, up:KEY, mouse-left, 50ms (cable only)
+nuphy75 macro bind F12 copy        # --play normal|release-stop|press|release-now|N
+nuphy75 macro bind F12 --index 2   # bind a macro already on the keyboard (e.g. from Field Console)
+nuphy75 macro unbind F12 / macro list / macro rm copy
 ```
+**Writes replace everything.** The keyboard can't report its keymap or macros, so a keymap
+write is built from the factory map plus what nuphy75 wrote before, and a macro write replaces
+every macro. Remaps and macros made in Field Console are lost; the first such write needs `--force`.
 The keyboard has no command to read back its active keymap, so nuphy75 keeps the last map it
 wrote in `~/.nuphy75/active-keymap.json` (older versions in `~/.nuphy75/backups/`).
 
