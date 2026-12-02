@@ -3,4 +3,22 @@
 macOS CLI to configure the NuPhy Field75 keyboard, built by reverse engineering
 NuPhy's Windows-only "Field Console" utility (v1.0.1).
 
-Status: investigation in progress — see `docs/findings.md`.
+## Build
+```
+cargo build --release   # binary: target/release/nuphy75
+```
+Run it from a terminal that has **Input Monitoring** permission (System Settings → Privacy & Security).
+
+## Usage
+```
+nuphy75 info
+nuphy75 keymap [--default] [--list]
+nuphy75 remap Caps --to Esc        # or --slot N; --dry-run to preview
+nuphy75 reset                      # write the factory keymap back
+nuphy75 backup FILE.json / restore FILE.json
+```
+The keyboard has no command to read back its active keymap, so nuphy75 keeps the last map it
+wrote in `~/.nuphy75/active-keymap.json` (older versions in `~/.nuphy75/backups/`).
+
+Protocol notes: `docs/protocol.md`. Investigation log: `docs/findings.md`.
+Python probes used during reverse engineering: `tools/py/`.

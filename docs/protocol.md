@@ -33,17 +33,17 @@ over the 2.4 GHz receiver 56-byte chunks return misaligned data; 24-byte chunks 
 | 0x01 | FUN_00478950 | none | begin session; precedes every read/write batch |
 | 0x02 | FUN_00478b60 | none | end session / commit; Sleep(10) first |
 | 0x03 | FUN_00478f90 | read 0x22 bytes | device info block |
-| 0x05 | FUN_0047a730 | read | paired with 0x06 |
-| 0x06 | FUN_0047a4b0 | write | paired with 0x05 |
-| 0x07 | FUN_00479a00 | read 512 B | stored at dev+0x1cb8 — likely keymap (layer 0) |
-| 0x09 | FUN_00479270 | write | likely keymap write (pairs with 0x07) |
+| 0x05 | FUN_0047a730 | read | lighting/profile settings |
+| 0x06 | FUN_0047a4b0 | write | lighting/profile settings |
+| 0x07 | FUN_00479a00 | read 510 B | **factory keymap** (dev+0x1cb8), slot lookup only |
+| 0x09 | FUN_00479270 | write 510 B | **active keymap** — verified on hardware; no read-back exists |
 | 0x0B | FUN_00479f50 | write | offset = param_3*param_4+… (indexed slots — macros?) |
 | 0x15 | FUN_00479530 | write | |
 | 0x17 | FUN_004797c0 | write | |
-| 0x1A | FUN_0047a9c0 | read (len,offset from caller) | |
-| 0x1B | FUN_00479ca0 | read 512 B | stored at dev+0x1eb8 — likely Fn-layer keymap |
+| 0x1A | FUN_0047a9c0 | read 6 B | status record (FUN_004861b0); byte 3 sent to UI as msg 0xd01 |
+| 0x1B | FUN_00479ca0 | read 510 B | per-slot byte table (dev+0x1eb8), purpose TBD |
 | 0x1C | FUN_00478d80 | none | |
-| 0xAA | FUN_0047abb0 | none | |
+| 0xAA | FUN_0047abb0 | none | receiver link-ready check (reply byte 8 = 0xFF) |
 
 Startup sequence (FUN_00490290): 0x01, 0x03, 0x07, 0x1B, 0x02(1).
 Semantics marked "likely" are inferences, not yet verified on hardware.
@@ -76,4 +76,11 @@ Semantics marked "likely" are inferences, not yet verified on hardware.
   Every chunk acknowledged; 0x07, 0x1B and 0x03 all read back unchanged afterwards.
 - App's save path (FUN_004a32e0) builds the 510-byte buffer from its UI key table; 0x09 sender
   FUN_00479270 only transmits when its second argument is 0 (meaning TBD).
-- Unknown: whether 0x07 returns the live map or the factory default (physical key test pending).
+- **Resolved (static + physical test):** the write worked — Caps Lock produced Esc on the keyboard.
+  0x07 returns the *factory* layout, not the live map. FUN_004925a0 only uses it to find which matrix
+  slot each of its 170 UI keys (table at 0x68cc70, `[type, mod, usage]` × 12-byte stride) occupies.
+  Field Console never reads the active keymap back; it keeps its own profile files and rewrites the
+  full 510 bytes with 0x09 on save. The CLI therefore stores the last written map locally
+  (`~/.nuphy75/active-keymap.json`).
+- 0x1B: per-slot byte table indexed by matrix slot (FUN_004925a0, with hard-coded overrides for
+  slots 0x24, 0x60, 0x70–0x73). All zeros on the tested board. Purpose TBD.
