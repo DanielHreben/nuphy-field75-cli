@@ -39,3 +39,9 @@ Vendor collection bytes: `06 1C FF 09 92 A1 01 85 04 19 00 2A FF 00 15 00 26 FF 
 - Ghidra 12.2 (Homebrew) used directly in headless mode via `tools/ghidra/ExportDecomp.java`.
   REA's Ghidra provider requires 12.1.x and Hopper was blocked by macOS Automation (TCC) for the
   background REA process, so REA's native providers were not used for decompilation.
+
+## macOS access (observed)
+- hidapi 0.15.0 can open only the mouse-only interface (2); every collection on interfaces 0 and 1
+  (which carry keyboard usages, incl. the 0xFF1C config collection) fails with "open failed".
+- Cause: macOS Input Monitoring (TCC ListenEvent) — required to open any HID interface exposing a
+  keyboard. The CLI must run from an app (terminal) that has Input Monitoring permission.
