@@ -155,6 +155,15 @@ enum MacroOp {
         #[arg(long)]
         dry_run: bool,
     },
+    /// Write every macro in ~/.nuphy75/macros.json (or FILE) to the keyboard, in file order
+    Push {
+        /// A macros.json-format file to use (it becomes the saved list)
+        file: Option<PathBuf>,
+        #[arg(long)]
+        force: bool,
+        #[arg(long)]
+        dry_run: bool,
+    },
     /// Delete a macro; keys bound to it get their factory function back
     Rm {
         name: String,
@@ -660,6 +669,32 @@ fn run_macro(s: &device::Session, op: MacroOp) -> Result<()> {
             };
             let play = macros::Play::parse(&play).map_err(anyhow::Error::msg)?;
             set_key(s, &key, |_| play.slot(i), force, dry_run)?;
+        }
+        MacroOp::Push { file, force, dry_run } => {
+            if let Some(f) = &file {
+                saved = serde_json::from_str(&fs::read_to_string(f)?)?;
+            }
+            if saved.is_empty() {
+                bail!("no macros to write");
+            }
+            let table = macro_table(&saved)?;
+            for (i, m) in saved.iter().enumerate() {
+                println!("{i:2}  {:12} {}", m.name, m.steps);
+            }
+            println!("table: {} macros, {} bytes", saved.len(), table.len());
+            if dry_run {
+                println!("{}", hex(&table));
+                return Ok(());
+            }
+            macro_guard(force)?;
+            if s.wireless() {
+                bail!("macro tables don't take effect through the 2.4 GHz receiver; plug in the USB cable and retry");
+            }
+            s.write_macros(&table)?;
+            if file.is_some() || !macros_file()?.exists() {
+                save_macros(&saved)?;
+            }
+            println!("written");
         }
         MacroOp::Unbind { key, force, dry_run } => {
             set_key(s, &key, |factory| factory, force, dry_run)?;
