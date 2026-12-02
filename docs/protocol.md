@@ -1,4 +1,4 @@
-# Field75 config protocol (recovered from Field Console v1.0.1, Ghidra 12.2 decompile)
+# Field75 config protocol (recovered from Field Console v1.0.1, Ghidra 12.2 decompile; re-verified in REA with Ghidra 12.1.4)
 
 Addresses refer to `Field Console Driver.exe` SHA-256 18e4d52d…919a (image base 0x400000).
 
@@ -83,6 +83,30 @@ Observed (read-only, app's sequence AA,01,05@0×1,05@p*0x1e×0x1e,AA,02):
 Reads at 0x1e/0x3c/0x5a do **not** look like the same struct, and the write uses offset
 `param_2 << 6` (64-byte stride) — per-profile layout still unresolved; no lighting writes yet.
 
+### Lighting, redone in REA (Ghidra 12.1.4)
+- [observation] FUN_00486000 (`ev_f2e96717…`): 0x05 read 1 byte @0 → profile p; then 0x05 read
+  0x1E bytes @ `p*0x1E` into +0x21c8. Byte 0 of the record is then overwritten with p. Byte 1 (mode)
+  is mapped firmware→UI index through the table at FUN_00417c50. Byte 3 (speed) is stored as `4 - x`.
+- [observation] FUN_004862b0 (`ev_b7fc8e02…`, reached only through vtable 0x69397c, `ev_0709debe…`):
+  maps the mode back UI→firmware, flips speed back (`4 - x`), optional BEGIN, then
+  **0x06 write 0x15 bytes @ `param_1 << 6`**, then END.
+- [observation] FUN_004841f0 (`ev_4499d380…`) loads the 15-byte default record from FUN_00443730 into
+  +0x17e0, then copies 17e0→21c9 (mode), 17e1→21ca (brightness), 17e2→21cb (speed), 17e4..17e7→21cd..21d0
+  (multicolour flag, R, G, B). This is a "load defaults" path; it sends nothing.
+- [observation] The 0x06 builder FUN_0047a4b0 has 5 call sites (`ev_cc7aacac…`) with **three layouts**:
+  | caller | struct | length | offset | evidence |
+  |---|---|---|---|---|
+  | FUN_004920f0 | +0x2350 | 0x1E | `p*0x1E` | `ev_7c9f7149…` |
+  | FUN_004862b0 / FUN_004ae940 | +0x21c8 / +0x2170 | 0x15 | `p << 6` | `ev_b7fc8e02…`, `ev_cc62cf30…` |
+  | FUN_004a5a70 (×2) | — | 0x42 | `p << 7` | `ev_30b5b1a7…` |
+- [inference] The driver serves several keyboard models; each device class has its own lighting layout.
+  Only the `p*0x1E`/0x1E variant matches the 0x05 read path, but the read path's own class
+  (+0x21c8) writes with `p << 6`.
+- [unknown] Which variant Field75 uses: `unk_45511885…` (related to `unk_47acf25c…`).
+  **At profile 0 every variant addresses offset 0**, and the board reports profile 0.
+  So a read-modify-write of the profile-0 record at offset 0 matches all code paths. The record
+  length (0x15 vs 0x1E) is still open, so no lighting writes until that is settled.
+
 ### Earlier notes
 - FUN_00486000: 0x05 read 1 byte at offset 0 = current profile; then 0x1E bytes at profile*0x1E.
 - FUN_004862b0: 0x06 write 0x15 bytes at offset `profile << 6`, wrapped in 0x01 … 0x02.
@@ -155,3 +179,40 @@ No macro read command was found.
 | 0x1B | per-slot LED-index table | static + observed (zeros) | no |
 | 0x1C | light state sync | static (candidate) | no |
 | 0xAA | receiver link check | static + observed | yes |
+
+## REA evidence ledger (Ghidra 12.1.4, binary sha256 18e4d52d…919a)
+Tags: **observation** = read directly from the decompile (REA confidence `observed`, authority
+`shipped-artifact`) or seen on hardware; **inference** = our reading of it; **unknown** = REA residual unknown.
+
+| cmd | builder | evidence id | tag | hardware |
+|---|---|---|---|---|
+| 0x01 begin | FUN_00478950 | ev_6f901c22fa65c8f342301a4753e025f752098403ddf74ba7986879fbb4d1a05c | observation | observed |
+| 0x02 end | FUN_00478b60 | ev_3611aa3093d6b40f9cc8fd8a831b00e2ed0d38a04f27615f16bca75a57dda5c4 | observation | observed |
+| 0x03 info | FUN_00478f90 | ev_143119ade43d4cb4567d92c4348cf450303522300ece2f8c2f4bdae064d72211 | observation | observed (34 B, info[5]=0xAA) |
+| 0x05 light read | FUN_0047a730 | ev_09bfc375d1b7a20e8339aa643666a1814bcdd0ad9cc1f0f86f28af4ade0108ce | observation | observed (profile-0 record) |
+| 0x06 light write | FUN_0047a4b0 | ev_5f67e334b870b5a99940b2ddbdc49a4d9e90d7e90861a7986fba9ccae49d0011 | observation | not sent |
+| 0x07 factory keymap | FUN_00479a00 | ev_1203e405453ce793b4419f73e4b711f8aae99ba64c113d1e95c4f41081869836 | observation | observed (510 B) |
+| 0x09 keymap write | FUN_00479270 | ev_af8e3a5548ae657221e40d6e1b1d6084a3a74acdf7c41eb69de342c3fb198891 | observation | verified (Caps→Esc) |
+| 0x0B per-key RGB | FUN_00479f50 | ev_3acf3fca5f331eaeaf0a9def56e364fee976f013b604b08044111e5f1840a59f | observation | not sent |
+| 0x15 macro write | FUN_00479530 | ev_64ad710ee9dbe7ace5aff4072142fae2c08200ac8c17ad70bcfd5b4d777d404a | observation | not sent |
+| 0x17 ShootData | FUN_004797c0 | ev_be906f7954d0083846c8caba930a20c1c736eea81378d1f308fb7f02a7496e65 | observation | out of scope |
+| 0x1A status | FUN_0047a9c0 | ev_6c2b84c26541528d1dd4b41ea692fa7a70737fb4f57916eb3f35fca028231e73 | observation | — |
+| 0x1B slot table | FUN_00479ca0 | ev_f7431a5c7cc4a9a4d67f0eabd5d066844dc5ecdf13cf519432b5980d7b7616dd | observation | observed (all zero) |
+| 0x1C light sync | FUN_00478d80 | ev_1d6d821ec99bfca3b6f6ed2ac59800d7d0f4ae1a6dc971b036ffd69ffe6c5a1a | observation (meaning: inference) | not sent |
+| 0xAA link ready | FUN_0047abb0 | ev_17f4c06f010137261440a0d8ba6ffc3bd895c9817e9187487830b973800c5e85 | observation | observed (byte 8 = 0xFF) |
+
+Supporting functions:
+- Transfer loop FUN_00477d20: `ev_18bf270c8dbc17577340d275ec494798fa72076c92303681f3479219cb4b77ff`. Pads the report to 0x40 bytes; the timeout is 1000 ms, or 5000 ms when +0x64c is set (receiver mode).
+- Chunk-size switch FUN_0047ae40: `ev_3b54e40b78b9a36600438e32ebc9cb7de620ddc8c615ccac4e6e30cc1a1618dc`. Mode 2 sets +0x64c=1 and chunk 0x18; other modes use 0x38. [observation] The 24-byte chunk was confirmed on hardware.
+- Slot lookup FUN_004925a0: `ev_0f55b94c3339d1a35a472f080f8ec6b20d3bd65f3bb7bb6e545aad3f108c2d7c`.
+
+### Open unknowns (REA `record_unknown`)
+| id | domain | question |
+|---|---|---|
+| unk_47acf25c07bf2a21fd259d382c98c4c8628c950cf24593579f63fa21410ef356 | lighting | per-profile offset: read `p*0x1E` vs write `p<<6` |
+| unk_455118858605e9ea4adc728bca43f09c65de0a58288e283272ede834882febb7 | lighting | which of the three 0x06 layouts is Field75's |
+| unk_d1552a31f96131c157da8a90b2845e5949fa4c6f578c2c566c1c020e86b9b330 | macro | 'p' (0x70) vs 'q' (0x71) macro key types |
+| unk_f143ffa7b90725668bae15211294dfde4d6ac11babd9a998319885fb5121d90b | command | meaning of 0x1C |
+| unk_fbe5e8ef27765d2ad282afde07a4eb60b7baf505a1f720a5087d0b0166ca96a7 | command | purpose of the 0x1B per-slot table |
+| unk_96221392234406aad2692d0c03a17c6f354badfb5e5f70943ad4d98d4260be05 | keymap | 0x09 `param_2 == 0` guard |
+| unk_9128844fb70a6b52042131dec3faa995c098985e53e7a86d660ccaa89f0ea92b | command | meaning of the 6-byte 0x1A status |
