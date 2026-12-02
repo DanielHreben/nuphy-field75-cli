@@ -19,8 +19,9 @@ Addresses refer to `Field Console Driver.exe` SHA-256 18e4d52d…919a (image bas
 | 7 | 0x00 (status in reply) |
 | 8.. | payload (writes) |
 
-Block transfers are chunked: chunk size = device max payload (device object +0x658,
-expected 56 = 64-8).
+Block transfers are chunked. Chunk size is set by FUN_0047ae40 (device +0x658):
+0x38 (56) for connection mode 1/other, **0x18 (24) for mode 2**. Verified on hardware:
+over the 2.4 GHz receiver 56-byte chunks return misaligned data; 24-byte chunks are correct.
 
 ## Reply layout
 - byte 7 = status: 0xFF or 0xFE = error -> app aborts the loop.
@@ -46,3 +47,16 @@ expected 56 = 64-8).
 
 Startup sequence (FUN_00490290): 0x01, 0x03, 0x07, 0x1B, 0x02(1).
 Semantics marked "likely" are inferences, not yet verified on hardware.
+
+## Verified on hardware (2026-12-02, 2.4 GHz receiver)
+- Replies echo bytes 3–6 of the request; byte 7 = 0x01 on success.
+- 0x03 info (34 B): `aa 55 00 00 ff aa 18 00 02 00 … 0f 32 00 50 …`. Byte 5 (0xAA = 170) is the
+  number of keymap slots; the app reads 170*3 = 510 bytes (FUN_0047ae10(info[5]*3)).
+- 0x07 = **base keymap**, 170 slots × 3 bytes, **column-major, 6 rows per column**.
+  Slot = `[type, modifier bits, HID usage]`:
+  - type 0x20 = keyboard key (usage page 0x07); modifiers use the HID bit order
+    (0x01 LCtrl, 0x02 LShift, 0x04 LAlt, 0x08 LGui, 0x10 RCtrl, 0x20 RShift, 0x40 RAlt, 0x80 RGui).
+  - type 0x30 = consumer key, bytes 1–2 = usage little-endian (e.g. `30 e2 00` = Mute).
+  - type 0xD0 `a2 0N` = device/BT-slot function N (inference); type 0xA0 = other Fn functions.
+  - `20 00 00` = no key; `ff ff ff` = unused matrix position.
+- 0x1B = 510 bytes, all zero on this board (likely Fn-layer overrides; inference).
