@@ -102,10 +102,47 @@ Reads at 0x1e/0x3c/0x5a do **not** look like the same struct, and the write uses
 - [inference] The driver serves several keyboard models; each device class has its own lighting layout.
   Only the `p*0x1E`/0x1E variant matches the 0x05 read path, but the read path's own class
   (+0x21c8) writes with `p << 6`.
-- [unknown] Which variant Field75 uses: `unk_45511885…` (related to `unk_47acf25c…`).
-  **At profile 0 every variant addresses offset 0**, and the board reports profile 0.
-  So a read-modify-write of the profile-0 record at offset 0 matches all code paths. The record
-  length (0x15 vs 0x1E) is still open, so no lighting writes until that is settled.
+- ~~[unknown] Which variant Field75 uses~~ → **resolved** (see next section). The REA unknowns
+  `unk_45511885…` / `unk_47acf25c…` are still `open` in REA: `update_unknown` failed with
+  `evidence_integrity_mismatch`, and this client can't send a null `resolution`. The resolution
+  is recorded here instead.
+
+### Lighting: which device class Field75 uses — resolved (2026-12-02)
+- [observation] FUN_00402100 (`ev_103df96a…`) builds the device list. Entry 1 is `"keyboard"`,
+  VID 0x5AC, PID 0x24F, which is this receiver. The other entries are mouse 0x320F:0x221C,
+  MousePad 0x320F:0x1004 and HD 0xC76:0x1630.
+- [observation] FUN_0045c240 (`ev_4f759dce…`) returns that entry's index. FUN_0045d680 (`ev_6b14888f…`)
+  uses the same index into FUN_004023f0's table (`ev_9408434a…`), whose entry 1 is
+  `XML\DeviceXml\keyboarddevice.xml`. That file contains `<EevisionKeyboardDevice`.
+- [observation] The DuiLib factory FUN_00451340 (`ev_aa4f9eae…`) maps `EevisionKeyboardDevice` to
+  constructor FUN_0048dcd0, which uses vtable 0x693a1c. RTTI names the class
+  `.?AVCEevisionKeyboardDevice@@`. The other vtables are `CEevisionHS6533Device` (0x6936e8),
+  `CEevisionMouseDevice` (0x693e10) and `CEevisionMousePadDevice` (0x694144). Vtable slot 165 is
+  the lighting write in all four classes.
+- [observation] Keyboard read FUN_00490440 (`ev_be82cc6e…`): 0x05 reads 1 byte @0 → p, then
+  0x1E bytes @ `p*0x1E` into +0x2350. Keyboard write FUN_004920f0 (`ev_7c9f7149…`, slot 165 per
+  `ev_3b16406e…`): copies the 30 bytes at +0x2350, overrides the UI fields, sets byte 0 = p, then
+  sends 0x06 with 0x1E bytes @ `p*0x1E`. The `<<6` and `<<7` writers belong to the other classes.
+- **Record layout (30 bytes, keyboard class):**
+  | byte | meaning | tag |
+  |---|---|---|
+  | 0 | profile number | observation |
+  | 1 | effect, firmware value (list = default_light.json array 0; 0x15 = custom/per-key) | observation (list mapping: inference) |
+  | 2 | brightness | observation (range 0..4: inference) |
+  | 3 | speed, stored `4 - x` | observation |
+  | 4 | UI +0x17e3 (unknown) | observation |
+  | 5 | multicolour flag | observation |
+  | 6–8 | R, G, B | observation |
+  | 0x12, 0x13–0x15, 0x19, 0x1b | other UI fields (unknown) | observation |
+  If the firmware effect is 0x1D/0x1E (audio/capture, driven by the host app), the write sends
+  0xFE in byte 1 instead.
+- [observation, hardware, read-only] `nuphy75 light --raw` gives profile 0:
+  `00 01 02 02 00 00 00 99 ff 07 … 01 … 01 00 00` = static, brightness 2, speed 2, #0099ff.
+  #0099ff is one of the colours in Field Console's palette (`color_option_info.config`).
+- CLI: `nuphy75 light [--mode M] [--brightness B] [--speed S] [--color RRGGBB] [--dry-run]`
+  reads the current record, changes only those fields, and writes the full 30 bytes back
+  (0xAA, then 0x06 in 24-byte chunks). Before writing it saves the old record to
+  `~/.nuphy75/backups/light-p<profile>-<ts>.hex`. **No lighting write has been sent yet.**
 
 ### Earlier notes
 - FUN_00486000: 0x05 read 1 byte at offset 0 = current profile; then 0x1E bytes at profile*0x1E.
@@ -209,8 +246,8 @@ Supporting functions:
 ### Open unknowns (REA `record_unknown`)
 | id | domain | question |
 |---|---|---|
-| unk_47acf25c07bf2a21fd259d382c98c4c8628c950cf24593579f63fa21410ef356 | lighting | per-profile offset: read `p*0x1E` vs write `p<<6` |
-| unk_455118858605e9ea4adc728bca43f09c65de0a58288e283272ede834882febb7 | lighting | which of the three 0x06 layouts is Field75's |
+| unk_47acf25c07bf2a21fd259d382c98c4c8628c950cf24593579f63fa21410ef356 | lighting | per-profile offset — **resolved in docs**: `p*0x1E` for both read and write in the keyboard class |
+| unk_455118858605e9ea4adc728bca43f09c65de0a58288e283272ede834882febb7 | lighting | which 0x06 layout is Field75's — **resolved in docs** (keyboard class, 0x1E @ p*0x1E); REA status not updated |
 | unk_d1552a31f96131c157da8a90b2845e5949fa4c6f578c2c566c1c020e86b9b330 | macro | 'p' (0x70) vs 'q' (0x71) macro key types |
 | unk_f143ffa7b90725668bae15211294dfde4d6ac11babd9a998319885fb5121d90b | command | meaning of 0x1C |
 | unk_fbe5e8ef27765d2ad282afde07a4eb60b7baf505a1f720a5087d0b0166ca96a7 | command | purpose of the 0x1B per-slot table |

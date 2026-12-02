@@ -16,6 +16,9 @@ nuphy75 keymap [--default] [--list]
 nuphy75 remap Caps --to Esc        # or --slot N; --dry-run to preview
 nuphy75 reset                      # write the factory keymap back
 nuphy75 backup FILE.json / restore FILE.json
+nuphy75 light [--raw]              # current profile: effect, brightness, speed, colour
+nuphy75 light --color ff0000       # also --mode NAME, --brightness 0-4, --speed 0-4, --dry-run
+nuphy75 light --modes              # list effect names
 ```
 The keyboard has no command to read back its active keymap, so nuphy75 keeps the last map it
 wrote in `~/.nuphy75/active-keymap.json` (older versions in `~/.nuphy75/backups/`).
