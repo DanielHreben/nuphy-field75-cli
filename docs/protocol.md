@@ -101,3 +101,57 @@ Reads at 0x1e/0x3c/0x5a do **not** look like the same struct, and the write uses
   (`~/.nuphy75/active-keymap.json`).
 - 0x1B: per-slot byte table indexed by matrix slot (FUN_004925a0, with hard-coded overrides for
   slots 0x24, 0x60, 0x70–0x73). All zeros on the tested board. Purpose TBD.
+
+## Remaining commands (static analysis, 2026-12-02)
+
+### 0x0B — per-key RGB table write (FUN_00479f50, caller FUN_0049e580)
+- Sent only when the lighting mode byte (UI +0x17e0 / dev +0x21c9... raw mode) is **0x15** (custom per-key).
+- Payload: 510 bytes = `[R, G, B]` × 170, placed at `led_index * 3`, where `led_index` comes from the
+  per-slot table built in FUN_004925a0 (0xFF = no LED). Colour taken from UI +0x17e5/6/7.
+- Write offset = `param_3 * param_4 + chunk_offset` (profile × table size; exact params TBD).
+- Confirms lighting settings bytes 6–8 = **R, G, B** (observed `00 99 ff`).
+- No read command for this table was found.
+
+### 0x15 — macro table write (FUN_00479530, callers FUN_00491470 / FUN_004a3c50)
+Blob, written in chunks from offset 0:
+| offset | size | field |
+|---|---|---|
+| 0 | u16 | magic 0x55AA (bytes `aa 55`) |
+| 2 | u16 | total length (header + offsets + data) |
+| 4 | u16 | macro count N |
+| 6 | 10 | zero |
+| 16 | u16 × N | offset of each macro from blob start |
+| … | | macros |
+
+Macro: `u16 event_count, u16 0`, then `event_count` × 4-byte events.
+Event (FUN_00447d80, JSON "MacroInfo" fields): `[0..1] Delay ms (u16 LE)`,
+`[2] Type | 0x80 if Action == "down"`, `[3] Button (key code)`.
+Capacity check: `info[6] * 0x80` bytes (info[6] = 0x18 → 3072 B on the tested board).
+Keys bound to macros use slot type `'p'` (0x70) or `'q'` (0x71) with byte 1 = macro index
+(FUN_00490e80 / FUN_004a32e0; difference between p and q TBD, likely repeat mode).
+No macro read command was found.
+
+### 0x17 — "ShootData" upload (FUN_004797c0, caller FUN_004a4d10)
+- Uploads DefaultData/ShootData_0..3.Shoot (the generic OEM "shoot key" gaming-macro feature, skin
+  images AK47/M416/SCAR-L). Not relevant to keyboard configuration; not implemented.
+
+### 0x1C — light state sync (FUN_00478d80, no payload)
+- Sent to every device by FUN_0045ab30 when the global "control_light_status" toggle changes and on
+  WM_POWERBROADCAST suspend (0x04) / resume (0x12), gated by dev+0x1898 != 0 and dev+0x1788 == 1.
+- Likely "lights off/on" or "re-sync lighting" — candidate only; not tested.
+
+### Status summary
+| cmd | purpose | source | in CLI |
+|---|---|---|---|
+| 0x01/0x02 | begin/end | static + observed | yes |
+| 0x03 | info | static + observed | yes |
+| 0x05/0x06 | lighting settings | static + read observed | read only (probe) |
+| 0x07 | factory keymap | static + observed | yes |
+| 0x09 | keymap write | static + observed (physical) | yes |
+| 0x0B | per-key RGB | static | no |
+| 0x15 | macros | static | no |
+| 0x17 | shoot-key data | static | no (out of scope) |
+| 0x1A | 6-byte status | static | no |
+| 0x1B | per-slot LED-index table | static + observed (zeros) | no |
+| 0x1C | light state sync | static (candidate) | no |
+| 0xAA | receiver link check | static + observed | yes |

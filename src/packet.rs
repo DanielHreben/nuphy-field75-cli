@@ -24,13 +24,18 @@ pub enum Command {
     DefaultKeymapRead = 0x07,
     /// Write the full active keymap (there is no command to read it back).
     KeymapWrite = 0x09,
-    Write0B = 0x0B,
-    Write15 = 0x15,
-    Write17 = 0x17,
-    Read1A = 0x1A,
+    /// Per-key RGB table write (510 B, [R,G,B] per LED index); used in lighting mode 0x15.
+    PerKeyRgbWrite = 0x0B,
+    /// Macro table write: 0x55AA header, offset table, 4-byte events (see docs/protocol.md).
+    MacroWrite = 0x15,
+    /// "ShootData" gaming-macro upload (generic OEM feature; not used).
+    ShootDataWrite = 0x17,
+    /// 6-byte status record.
+    StatusRead = 0x1A,
     /// Per-slot byte table (FUN_004925a0); all zero on the tested board. Purpose TBD.
     SlotTableRead = 0x1B,
-    Cmd1C = 0x1C,
+    /// Light state sync on light toggle / suspend / resume (candidate meaning).
+    LightSync = 0x1C,
     /// Receiver-mode link check: reply payload[0] == 0xFF means the keyboard is reachable.
     /// Field Console sends it before BEGIN, before writes and before END in that mode.
     LinkReady = 0xAA,
