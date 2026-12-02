@@ -177,6 +177,27 @@ Reads at 0x1e/0x3c/0x5a do **not** look like the same struct, and the write uses
 - Confirms lighting settings bytes 6–8 = **R, G, B** (observed `00 99 ff`).
 - No read command for this table was found.
 
+### 0x0B per-key RGB, redone in REA (2026-12-02)
+- [observation] Full send is FUN_0049e870 (`ev_90ac5b88…`); the single-key update is FUN_0049e580
+  (`ev_f2fdeb8a…`, keyboard vtable slot 237). Both send only when the effect is 0x15 (custom).
+  Both build a zeroed 512-byte buffer and, for each UI key k, put `[R,G,B]` at `led[k]*3`. The full
+  send scales each channel by the key's alpha (`c*a >> 8`). They then call
+  `FUN_00479f50(buf, slots*3 = 510, page = UI +0x17ec, 0x200)`, which writes at `page*0x200 + chunk_off`.
+  UI +0x17ec is lighting-record byte 0x19 (0 on this board). [evidence: assembly at 0x49ea7f / 0x49e81c]
+- [observation] `led[k]` comes from FUN_004925a0 (`ev_0f55b94c…`). Key k's matrix slot is the slot
+  whose factory-keymap triple (0x07, dev+0x1cb8) equals UI key table 0x68cc70[k]. Then
+  `led[k] = dev+0x1eb8[slot]`, and dev+0x1eb8 is the **0x1B** read (decomp FUN_00479ca0 caller,
+  dev+0x1cb8 ← 0x07 / dev+0x1eb8 ← 0x1B). The code hard-codes six UI keys:
+  0x24→0x5b, 0x60→0x58, 0x70→0x4d, 0x71→0x53, 0x72→0x59, 0x73→0x5f.
+- [observation] 0x1B length is `keymap_len / 3` = 170 bytes (one per slot), not 510. CLI fixed.
+- [observation, hardware, read-only] Over the 2.4 GHz receiver, 0x1B answers every chunk with status
+  0x01 and **all-zero payload** (raw replies dumped 2026-12-02). With that data Field Console itself
+  would place every key on LED 0. So the LED map is not available over the receiver.
+- [unknown] Whether 0x1B returns real data over a USB cable (the receiver may not relay it), or
+  whether this firmware leaves it empty. No other LED map exists in the shipped files
+  (keyboarddevice.xml only has UI key buttons).
+- CLI: `nuphy75 rgb` is implemented but refuses to write while 0x1B is all zero.
+
 ### 0x15 — macro table write (FUN_00479530, callers FUN_00491470 / FUN_004a3c50)
 Blob, written in chunks from offset 0:
 | offset | size | field |
