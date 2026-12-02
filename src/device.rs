@@ -135,9 +135,22 @@ impl Session<'_> {
         self.read_block(Command::DefaultKeymapRead, n)
     }
 
+    /// 0x1B: one byte per keymap slot = that slot's LED index (FUN_00479ca0 reads
+    /// keymap_len / 3 bytes; FUN_004925a0 uses it to place per-key colours).
     pub fn read_slot_table(&self) -> Result<Vec<u8>> {
-        let n = self.keymap_len()?;
+        let n = self.keymap_len()? / 3;
         self.read_block(Command::SlotTableRead, n)
+    }
+
+    /// 0x0B: per-key colour table, `[R,G,B]` per LED index, at `page * 0x200`
+    /// (FUN_0049e870 → FUN_00479f50; page = lighting record byte 0x19).
+    pub fn write_per_key(&self, page: u8, table: &[u8]) -> Result<()> {
+        let n = self.keymap_len()?;
+        if table.len() != n {
+            bail!("per-key table is {} bytes, keyboard expects {n}", table.len());
+        }
+        self.kb.link_ready()?;
+        self.write_at(Command::PerKeyRgbWrite, page as usize * 0x200, table)
     }
 
     pub fn write_keymap(&self, data: &[u8]) -> Result<()> {

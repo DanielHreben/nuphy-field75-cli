@@ -23,6 +23,9 @@ pub const MODES: [(u8, &str, bool); 31] = [
     (28, "zzcc2", false), (29, "audio", false), (30, "capture-color", false),
 ];
 
+/// Effect that shows the 0x0B per-key colour table ("custom").
+pub const MODE_CUSTOM: u8 = 0x15;
+
 /// Modes driven by the host app; Field Console writes 0xFE ("keep") instead of these.
 const HOST_DRIVEN: [u8; 2] = [0x1D, 0x1E];
 
@@ -48,6 +51,10 @@ impl LightRecord {
     }
     pub fn rgb(&self) -> [u8; 3] {
         [self.0[6], self.0[7], self.0[8]]
+    }
+    /// Byte 0x19 (UI +0x17ec): the 0x0B per-key table is written at `page * 0x200`.
+    pub fn per_key_page(&self) -> u8 {
+        self.0[0x19]
     }
 
     pub fn set_mode(&mut self, m: u8) -> Result<(), String> {

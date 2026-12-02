@@ -4,6 +4,7 @@ mod device;
 mod keys;
 mod light;
 mod packet;
+mod rgb;
 
 use std::{fs, path::PathBuf, time::SystemTime};
 
@@ -79,6 +80,23 @@ enum Cmd {
         #[arg(long)]
         dry_run: bool,
     },
+    /// Set per-key colours (switches lighting to the "custom" effect)
+    Rgb {
+        /// KEY=RRGGBB pairs, e.g. Esc=ff0000 W=00ff00 (KEY as in `keymap --default`, or #SLOT)
+        set: Vec<String>,
+        /// Give every key this colour first
+        #[arg(long)]
+        all: Option<String>,
+        /// Start from black instead of the colours saved last time
+        #[arg(long)]
+        clear: bool,
+        /// Print each key's slot and LED index, then exit
+        #[arg(long)]
+        map: bool,
+        /// Show what would be written without writing
+        #[arg(long)]
+        dry_run: bool,
+    },
 }
 
 #[derive(Serialize, Deserialize, Default)]
@@ -143,6 +161,46 @@ fn from_hex(s: &str) -> Result<Vec<u8>> {
 
 fn to_hex(b: &[u8]) -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
+}
+
+/// Find the slot whose key is named `k` (case-insensitive), or `#N` for slot N.
+fn find_slot(slots: &[Slot], k: &str) -> Result<usize> {
+    if let Some(n) = k.strip_prefix('#') {
+        return n.parse().context("bad slot number");
+    }
+    let m: Vec<usize> = slots
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| s.is_present() && s.to_string().eq_ignore_ascii_case(k))
+        .map(|(i, _)| i)
+        .collect();
+    match m.as_slice() {
+        [i] => Ok(*i),
+        [] => bail!("no key named '{k}' (see `keymap --list`)"),
+        _ => bail!("'{k}' matches slots {m:?}; use #SLOT"),
+    }
+}
+
+fn rgb_state_file() -> Result<PathBuf> {
+    Ok(state_file()?.with_file_name("per-key-rgb.json"))
+}
+
+fn load_rgb() -> Result<rgb::SlotColours> {
+    let f = rgb_state_file()?;
+    if !f.exists() {
+        return Ok(Default::default());
+    }
+    let m: std::collections::BTreeMap<String, String> = serde_json::from_str(&fs::read_to_string(f)?)?;
+    m.iter()
+        .map(|(k, v)| Ok((k.parse()?, light::parse_rgb(v).map_err(anyhow::Error::msg)?)))
+        .collect()
+}
+
+fn save_rgb(c: &rgb::SlotColours) -> Result<()> {
+    let m: std::collections::BTreeMap<String, String> =
+        c.iter().map(|(k, v)| (k.to_string(), to_hex(v))).collect();
+    fs::write(rgb_state_file()?, serde_json::to_string_pretty(&m)?)?;
+    Ok(())
 }
 
 fn print_grid(slots: &[Slot]) {
@@ -232,18 +290,7 @@ fn main() -> Result<()> {
             let mut slots = keys::slots(&raw);
             let idx = match (slot, key) {
                 (Some(i), _) => i,
-                (None, Some(k)) => {
-                    let m: Vec<usize> = slots
-                        .iter()
-                        .enumerate()
-                        .filter(|(_, s)| s.is_present() && s.to_string().eq_ignore_ascii_case(&k))
-                        .map(|(i, _)| i)
-                        .collect();
-                    match m.as_slice() {
-                        [i] => *i,
-                        _ => bail!("'{k}' matches slots {m:?}; use --slot"),
-                    }
-                }
+                (None, Some(k)) => find_slot(&slots, &k)?,
                 (None, None) => bail!("give a key name or --slot"),
             };
             let old = *slots.get(idx).context("slot out of range")?;
@@ -308,6 +355,58 @@ fn main() -> Result<()> {
             fs::write(&f, to_hex(&old.0))?;
             s.write_light(profile, &new)?;
             println!("written (previous record saved to {})", f.display());
+        }
+        Cmd::Rgb { set, all, clear, map, dry_run } => {
+            let e = anyhow::Error::msg;
+            let factory = s.read_default_keymap()?;
+            let slots = keys::slots(&factory);
+            let leds = s.read_slot_table()?;
+            if map {
+                for (i, k) in slots.iter().enumerate().filter(|(_, k)| k.is_present()) {
+                    let led = leds.get(i).copied().unwrap_or(0xFF);
+                    println!("{i:3}  {:10} LED {}", k.to_string(), if led == 0xFF { "-".into() } else { led.to_string() });
+                }
+                return Ok(());
+            }
+            if leds.iter().all(|&l| l == 0) {
+                bail!("the keyboard's LED table (0x1B) is all zero; refusing to write per-key colours");
+            }
+            let mut colours = if clear { Default::default() } else { load_rgb()? };
+            if let Some(c) = all {
+                let c = light::parse_rgb(&c).map_err(e)?;
+                for (i, k) in slots.iter().enumerate() {
+                    if k.is_present() && leds.get(i).is_some_and(|&l| l != 0xFF) {
+                        colours.insert(i, c);
+                    }
+                }
+            }
+            for pair in &set {
+                let (k, c) = pair.split_once('=').context("use KEY=RRGGBB")?;
+                let i = find_slot(&slots, k)?;
+                if leds.get(i).is_none_or(|&l| l == 0xFF) {
+                    bail!("{k} (slot {i}) has no LED");
+                }
+                colours.insert(i, light::parse_rgb(c).map_err(e)?);
+            }
+            let table = rgb::build_table(&colours, &leds, factory.len());
+            let (profile, rec) = s.read_light()?;
+            let lit = colours.values().filter(|c| **c != [0, 0, 0]).count();
+            println!("{lit} keys lit; per-key page {}; effect now {}", rec.per_key_page(), light::mode_name(rec.mode()));
+            if dry_run {
+                println!("table: {}", hex(&table));
+                return Ok(());
+            }
+            s.write_per_key(rec.per_key_page(), &table)?;
+            save_rgb(&colours)?;
+            if rec.mode() != light::MODE_CUSTOM {
+                let f = backup_dir()?.join(format!("light-p{profile}-{}.hex", timestamp()));
+                fs::write(&f, to_hex(&rec.0))?;
+                let mut new = rec.clone();
+                new.set_mode(light::MODE_CUSTOM).map_err(e)?;
+                s.write_light(profile, &new)?;
+                println!("effect set to custom (previous lighting saved to {})", f.display());
+            }
+            println!("written");
         }
     }
     Ok(())
