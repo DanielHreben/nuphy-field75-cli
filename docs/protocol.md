@@ -66,7 +66,24 @@ Semantics marked "likely" are inferences, not yet verified on hardware.
   sends 0xAA before BEGIN, before the 0x09 write and before END, and aborts unless reply byte 8 == 0xFF.
 - Observed reply: `04 aa 00 aa 00 00 00 00 ff …` (status byte 7 = 0x00, byte 8 = 0xFF = ready).
 
-## Lighting (0x05 / 0x06) — from decompile, not yet tested
+## Lighting (0x05 / 0x06)
+Static field map (device struct dev+0x21c8, filled from UI struct dev+0x17e0 in FUN_004841f0):
+
+| byte | UI src | evidence | meaning (inferred) |
+|---|---|---|---|
+| 0 | — | FUN_00486000 reads it alone at offset 0 | current profile |
+| 1 | +0x17e0 | remapped through FUN_00417c50 table | effect / mode |
+| 2 | +0x17e1 | indexes table 0x68101c | brightness |
+| 3 | +0x17e2 | stored as `4 - x`; indexes timing table 0x6819b8, ×200 ms | speed |
+| 5 | +0x17e4 | `== 0` selects a different colour path | multicolour flag |
+| 6–7 | +0x17e5/6 | used together for colour | colour |
+
+Observed (read-only, app's sequence AA,01,05@0×1,05@p*0x1e×0x1e,AA,02):
+`00 01 02 02 00 00 00 99 ff 07 00 … 01 00 00 00 00 00 00 01 00 00` at offset 0.
+Reads at 0x1e/0x3c/0x5a do **not** look like the same struct, and the write uses offset
+`param_2 << 6` (64-byte stride) — per-profile layout still unresolved; no lighting writes yet.
+
+### Earlier notes
 - FUN_00486000: 0x05 read 1 byte at offset 0 = current profile; then 0x1E bytes at profile*0x1E.
 - FUN_004862b0: 0x06 write 0x15 bytes at offset `profile << 6`, wrapped in 0x01 … 0x02.
 - Brightness stored inverted (`4 - x`) at settings byte 3.
