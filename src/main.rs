@@ -411,6 +411,11 @@ fn main() -> Result<()> {
                 println!("table: {}", hex(&table));
                 return Ok(());
             }
+            if s.wireless() {
+                // Field Console sends 0x0B only in cable mode (FUN_0049e580 checks +0xec8);
+                // through the receiver the keyboard acknowledges it but ignores it.
+                bail!("per-key colours only take effect over the USB cable; plug it in and retry");
+            }
             s.write_per_key(rec.per_key_page(), &table)?;
             save_rgb(&colours)?;
             if rec.mode() != light::MODE_CUSTOM {

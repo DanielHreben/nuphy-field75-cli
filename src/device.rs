@@ -172,6 +172,11 @@ impl Session<'_> {
         self.read_block(Command::SlotTableRead, n)
     }
 
+    /// True when talking through the 2.4 GHz receiver.
+    pub fn wireless(&self) -> bool {
+        self.kb.wireless
+    }
+
     /// 0x0B: per-key colour table, `[R,G,B]` per LED index, at `page * 0x200`
     /// (FUN_0049e870 → FUN_00479f50; page = lighting record byte 0x19).
     pub fn write_per_key(&self, page: u8, table: &[u8]) -> Result<()> {

@@ -207,8 +207,13 @@ Reads at 0x1e/0x3c/0x5a do **not** look like the same struct, and the write uses
   W=00ff00` sent the 510-byte 0x0B table at page 0 and set the effect to 0x15. **The user confirmed
   only Esc lit red and W green, everything else dark: per-key write verified.**
 - CLI: `nuphy75 rgb` uses 0x1B when it is non-zero, caches it in `~/.nuphy75/led-table.hex`, and
-  otherwise falls back to the cache or the built-in table. Per-key writes through the receiver are
-  untested.
+  otherwise falls back to the cache or the built-in table.
+- [observation, hardware] 2026-12-02, through the receiver: the same kind of 0x0B write (Esc blue,
+  Space magenta) was acknowledged chunk by chunk, but **the LEDs did not change** (the user confirmed).
+- [observation] This matches the code. +0xec8 is Field Console's connection-mode flag: toggling it to 0
+  calls FUN_0047ae40(1), cable mode with 0x38 chunks. The single-key update FUN_0049e580 sends 0x0B
+  only when +0xec8 == 0, so the app never sends per-key colours over the receiver.
+  **Per-key RGB is cable-only.** The CLI refuses `rgb` writes over the receiver.
 
 ### 0x15 — macro table write (FUN_00479530, callers FUN_00491470 / FUN_004a3c50)
 Blob, written in chunks from offset 0:
