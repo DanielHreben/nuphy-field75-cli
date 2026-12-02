@@ -15,8 +15,10 @@ pub enum Command {
     Begin = 0x01,
     End = 0x02,
     Info = 0x03,
-    Read05 = 0x05,
-    Write06 = 0x06,
+    /// Lighting/profile settings read: offset 0 = current profile, then 0x1E bytes per profile.
+    LightRead = 0x05,
+    /// Lighting/profile settings write: 0x15 bytes at `profile << 6`.
+    LightWrite = 0x06,
     KeymapRead = 0x07,
     KeymapWrite = 0x09,
     Write0B = 0x0B,
@@ -25,7 +27,9 @@ pub enum Command {
     Read1A = 0x1A,
     FnmapRead = 0x1B,
     Cmd1C = 0x1C,
-    CmdAA = 0xAA,
+    /// Receiver-mode link check: reply payload[0] == 0xFF means the keyboard is reachable.
+    /// Field Console sends it before BEGIN, before writes and before END in that mode.
+    LinkReady = 0xAA,
 }
 
 /// A 64-byte output report: [id, csum_lo, csum_hi, cmd, len, off_lo, off_hi, 0, payload…].

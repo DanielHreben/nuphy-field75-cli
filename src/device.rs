@@ -51,8 +51,18 @@ impl Field75 {
     }
 
     pub fn session(&self) -> Result<Session<'_>> {
+        self.link_ready()?;
         self.xfer(&Request::new(Command::Begin, 0, &[]))?;
         Ok(Session { kb: self })
+    }
+
+    /// 0xAA handshake used by Field Console over the 2.4 GHz receiver.
+    fn link_ready(&self) -> Result<()> {
+        let r = self.xfer(&Request::new(Command::LinkReady, 0, &[]))?;
+        if r.payload(1)[0] != 0xFF {
+            bail!("keyboard not reachable through the receiver (is it awake?)");
+        }
+        Ok(())
     }
 
     fn xfer(&self, req: &Request) -> Result<Reply> {
@@ -109,12 +119,14 @@ impl Session<'_> {
         if data.len() != n {
             bail!("keymap is {} bytes, keyboard expects {n}", data.len());
         }
+        self.kb.link_ready()?;
         self.write_block(Command::KeymapWrite, data)
     }
 }
 
 impl Drop for Session<'_> {
     fn drop(&mut self) {
+        let _ = self.kb.link_ready();
         thread::sleep(Duration::from_millis(10));
         let _ = self.kb.xfer(&Request::new(Command::End, 0, &[]));
     }

@@ -180,7 +180,8 @@ fn main() -> Result<()> {
             slots[idx] = new;
             let encoded = keys::encode_all(&slots);
             s.write_keymap(&encoded)?;
-            let after = s.read_keymap()?;
+            drop(s); // END: firmware applies the write
+            let after = kb.session()?.read_keymap()?;
             if after != encoded {
                 bail!("verify failed: keyboard did not keep the change (restore from the backup)");
             }
@@ -190,7 +191,8 @@ fn main() -> Result<()> {
             let b: Backup = serde_json::from_str(&fs::read_to_string(&file)?)?;
             let km = from_hex(&b.keymap)?;
             s.write_keymap(&km)?;
-            if s.read_keymap()? != km {
+            drop(s);
+            if kb.session()?.read_keymap()? != km {
                 bail!("verify failed after restore");
             }
             println!("restored");
