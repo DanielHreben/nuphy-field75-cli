@@ -37,8 +37,8 @@ NAME_TO_MOD = {v.lower(): k for k, v in MODS.items()}
 
 def decode(slot):
     t, a, b = slot
-    if slot == b"\xff\xff\xff":
-        return None  # no switch at this matrix position
+    if slot in (b"\xff\xff\xff", b"\x00\x00\x00"):
+        return None  # no switch / unassigned
     if t == T_KEY:
         parts = [MODS[m] for m in MODS if a & m]
         if b:

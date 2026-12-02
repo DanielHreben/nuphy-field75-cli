@@ -18,7 +18,7 @@ def cmd_info(args):
 
 def cmd_keymap(args):
     with Field75() as kb:
-        km = kb.read_fnmap() if args.fn else kb.read_keymap()
+        km = kb.read_fnmap() if args.fn_layer else kb.read_keymap()
     s = keys.slots(km)
     cols = (len(s) + keys.ROWS - 1) // keys.ROWS
     if args.list:
@@ -95,7 +95,8 @@ def main(argv=None):
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("info", help="read device info").set_defaults(fn=cmd_info)
     k = sub.add_parser("keymap", help="show the keymap")
-    k.add_argument("--fn", action="store_true", help="show the Fn-layer block")
+    k.add_argument("--fn", dest="fn_layer", action="store_true",
+                   help="show the Fn-layer block")
     k.add_argument("--list", action="store_true", help="one slot per line")
     k.set_defaults(fn=cmd_keymap)
     b = sub.add_parser("backup", help="save info+keymaps to a JSON file")
