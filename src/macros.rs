@@ -110,6 +110,7 @@ fn parse_input(name: &str) -> Result<Vec<Input>, String> {
 ///
 /// - `A`, `LCtrl+C`, `mouse-left`: press and release (modifiers first, released last)
 /// - `down:LShift`, `up:LShift`: press or release only
+/// - `text:firefox`: type a word (letters, digits, punctuation; no spaces — use `Space`)
 /// - `50ms`: set the delay of the previous event (default `gap` ms)
 pub fn parse(spec: &str, gap: u16) -> Result<Vec<Event>, String> {
     let mut ev: Vec<Event> = Vec::new();
@@ -117,6 +118,18 @@ pub fn parse(spec: &str, gap: u16) -> Result<Vec<Event>, String> {
         if let Some(ms) = tok.strip_suffix("ms") {
             let ms: u16 = ms.parse().map_err(|_| format!("bad delay '{tok}'"))?;
             ev.last_mut().ok_or("a delay needs an event before it")?.delay = ms;
+            continue;
+        }
+        if let Some(text) = tok.strip_prefix("text:") {
+            for c in text.chars() {
+                let name = c.to_string();
+                let mut inputs = parse_input(&name).map_err(|_| format!("can't type '{c}'"))?;
+                if c.is_ascii_uppercase() {
+                    inputs.insert(0, Input::Mod(0x02)); // LShift
+                }
+                inputs.iter().for_each(|&i| ev.push(Event { input: i, down: true, delay: gap }));
+                inputs.iter().rev().for_each(|&i| ev.push(Event { input: i, down: false, delay: gap }));
+            }
             continue;
         }
         let (only, name) = match tok.split_once(':') {
@@ -239,6 +252,21 @@ mod tests {
         assert_eq!(ev[4].encode(), [5, 0, 0x81, 0x02]);
         assert!(parse("Mute", 5).is_err());
         assert!(parse("40ms", 5).is_err());
+    }
+
+    #[test]
+    fn text_types_each_char() {
+        let ev = parse("text:aB1", 5).unwrap();
+        let enc: Vec<[u8; 4]> = ev.iter().map(|e| e.encode()).collect();
+        assert_eq!(
+            enc,
+            vec![
+                [5, 0, 0x8A, 0x04], [5, 0, 0x0A, 0x04],
+                [5, 0, 0x89, 0x02], [5, 0, 0x8A, 0x05], [5, 0, 0x0A, 0x05], [5, 0, 0x09, 0x02],
+                [5, 0, 0x8A, 0x1E], [5, 0, 0x0A, 0x1E],
+            ]
+        );
+        assert!(parse("text:é", 5).is_err());
     }
 
     #[test]
