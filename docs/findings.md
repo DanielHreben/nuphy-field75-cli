@@ -58,3 +58,6 @@ Vendor collection bytes: `06 1C FF 09 92 A1 01 85 04 19 00 2A FF 00 15 00 26 FF 
 - REA registration in ~/.claude.json gained GHIDRA_INSTALL_DIR and JAVA_HOME (openjdk@25);
   `rea doctor` reports the ghidra provider available (12.1.4, all checks OK).
 - Findings so far came from raw Ghidra 12.2 + grep and are not yet REA evidence; to be re-recorded.
+- Correction: the desktop app's Code tab launches REA from
+  `~/Library/Application Support/Claude/claude_desktop_config.json`, not `~/.claude.json`.
+  Same two settings added there too (backup `claude_desktop_config.json.bak-before-rea-ghidra-20261202-231418`).
