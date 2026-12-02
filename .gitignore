@@ -1,0 +1,9 @@
+# Vendor binaries are not redistributable; keep them out of the repo
+vendor-bin/
+*.exe
+*.dll
+.DS_Store
+node_modules/
+__pycache__/
+*.pyc
+.venv/
