@@ -27,3 +27,15 @@
 - `Update/…NRF52833_…TK01-KB_CS5BB0_V0108_20230705.exe`: firmware updater; the board/receiver use a
   Nordic nRF52833. (Not to be run; flashing is out of scope.)
 - `osConfLib.dll` (x86/x64): separate SetupDi/DeviceIoControl helper — purpose TBD.
+
+## HID report descriptor (observed, macOS IORegistry, interface 1)
+Vendor collection bytes: `06 1C FF 09 92 A1 01 85 04 19 00 2A FF 00 15 00 26 FF 00 75 08 95 3F 91 00 19 00 2A FF 00 81 00 C0`
+- Usage page 0xFF1C, usage 0x92, **Report ID 0x04**
+- Output: 63 bytes (array, 0x00–0xFF); Input: 63 bytes — i.e. 64-byte reports including the ID byte.
+- Same interface also carries keyboard (ID 1), system control (ID 2), consumer (ID 3), mouse (ID 5).
+- hidapi on macOS enumerates it separately: usage_page=0xff1c usage=0x92 interface 1.
+
+## Tooling
+- Ghidra 12.2 (Homebrew) used directly in headless mode via `tools/ghidra/ExportDecomp.java`.
+  REA's Ghidra provider requires 12.1.x and Hopper was blocked by macOS Automation (TCC) for the
+  background REA process, so REA's native providers were not used for decompilation.
