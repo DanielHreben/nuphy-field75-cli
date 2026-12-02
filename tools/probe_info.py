@@ -2,6 +2,7 @@
 
 Sends no settings. 0x03 reads the 34-byte device-info block.
 """
+import ctypes
 import sys
 import time
 
@@ -37,6 +38,9 @@ def main():
              if d["usage_page"] == USAGE_PAGE and d["usage"] == USAGE]
     if not paths:
         sys.exit("config interface not found")
+    # hidapi on macOS seizes devices by default; that fails on an in-use keyboard
+    # (and would steal it from the OS). Open shared instead.
+    ctypes.CDLL(hid.__file__).hid_darwin_set_open_exclusive(0)
     dev = hid.device()
     dev.open_path(paths[0])
     try:
