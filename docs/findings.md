@@ -45,3 +45,16 @@ Vendor collection bytes: `06 1C FF 09 92 A1 01 85 04 19 00 2A FF 00 15 00 26 FF 
   (which carry keyboard usages, incl. the 0xFF1C config collection) fails with "open failed".
 - Cause: macOS Input Monitoring (TCC ListenEvent) — required to open any HID interface exposing a
   keyboard. The CLI must run from an app (terminal) that has Input Monitoring permission.
+
+## Tooling update (2026-12-02): REA + Ghidra 12.1.4
+- Remaining analysis moves back into REA (evidence IDs, unknowns ledger) per user decision.
+- Ghidra 12.1.4 from the official NSA release (`ghidra_12.1.4_PUBLIC_20260921.zip`, SHA-256
+  ddac49f903da9d5bac833e5cc79395098b9c33cfd3279be5f31bd00387d2d4db, matches the release notes),
+  unpacked to ~/Applications/ghidra_12.1.4_PUBLIC.
+- The public zip has no macOS arm64 decompiler; built `decompile`/`sleigh` from the bundled source:
+  `make DEPNAMES="ghi_opt/depend sla_opt/depend" ARCH_TYPE="-arch arm64"
+  ADDITIONAL_FLAGS="-mmacosx-version-min=11.0 -w" OSDIR=mac_arm_64 ghidra_opt sleigh_opt`
+  → copied to Ghidra/Features/Decompiler/os/mac_arm_64/.
+- REA registration in ~/.claude.json gained GHIDRA_INSTALL_DIR and JAVA_HOME (openjdk@25);
+  `rea doctor` reports the ghidra provider available (12.1.4, all checks OK).
+- Findings so far came from raw Ghidra 12.2 + grep and are not yet REA evidence; to be re-recorded.
