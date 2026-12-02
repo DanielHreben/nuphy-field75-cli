@@ -142,7 +142,11 @@ Reads at 0x1e/0x3c/0x5a do **not** look like the same struct, and the write uses
 - CLI: `nuphy75 light [--mode M] [--brightness B] [--speed S] [--color RRGGBB] [--dry-run]`
   reads the current record, changes only those fields, and writes the full 30 bytes back
   (0xAA, then 0x06 in 24-byte chunks). Before writing it saves the old record to
-  `~/.nuphy75/backups/light-p<profile>-<ts>.hex`. **No lighting write has been sent yet.**
+  `~/.nuphy75/backups/light-p<profile>-<ts>.hex`.
+- [observation, hardware] 2026-12-02: first lighting write, `light --color ff0000`. Every chunk was
+  acknowledged, and 0x05 now reads back `00 01 02 02 00 00 ff 00 00 07 …`: only bytes 6–8 changed.
+  So 0x06 does persist, unlike 0x09 vs 0x07. Physical LED colour: awaiting the user's confirmation.
+  Previous record: `~/.nuphy75/backups/light-p0-1796214405.hex`.
 
 ### Earlier notes
 - FUN_00486000: 0x05 read 1 byte at offset 0 = current profile; then 0x1E bytes at profile*0x1E.
