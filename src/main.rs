@@ -49,6 +49,9 @@ enum Cmd {
         /// Slot index from `keymap --list`
         #[arg(long)]
         slot: Option<usize>,
+        /// Write even though this tool has never written the keymap
+        #[arg(long)]
+        force: bool,
         /// Show what would change without writing
         #[arg(long)]
         dry_run: bool,
@@ -117,6 +120,10 @@ enum MacroOp {
         /// Delay after each event in ms, unless a step sets it
         #[arg(long, default_value_t = 10)]
         gap: u16,
+        /// Write even though this tool has never written macros: the table replaces
+        /// every macro on the keyboard, including ones made in Field Console
+        #[arg(long)]
+        force: bool,
         #[arg(long)]
         dry_run: bool,
     },
@@ -124,17 +131,35 @@ enum MacroOp {
     Bind {
         /// Key name as in `keymap --default`, or #SLOT
         key: String,
-        /// Macro name
-        name: String,
+        /// Macro name (from `macro list`)
+        name: Option<String>,
+        /// Macro number on the keyboard instead of a name, for macros written by
+        /// Field Console (not checked: the keyboard can't list its macros)
+        #[arg(long, conflicts_with = "name")]
+        index: Option<u8>,
         /// normal, release-stop, press, release-now, or a repeat count 1..=255
         #[arg(long, default_value = "normal")]
         play: String,
+        /// Write even though this tool has never written the keymap (see `macro bind --help`)
+        #[arg(long)]
+        force: bool,
+        #[arg(long)]
+        dry_run: bool,
+    },
+    /// Give a key its factory function back (writes the keymap)
+    Unbind {
+        /// Key name as in `keymap --default`, or #SLOT
+        key: String,
+        #[arg(long)]
+        force: bool,
         #[arg(long)]
         dry_run: bool,
     },
     /// Delete a macro; keys bound to it get their factory function back
     Rm {
         name: String,
+        #[arg(long)]
+        force: bool,
         #[arg(long)]
         dry_run: bool,
     },
@@ -145,6 +170,31 @@ struct SavedMacro {
     name: String,
     steps: String,
     gap: u16,
+}
+
+/// The keyboard can't report its keymap, so a write is built from the factory map plus what
+/// this tool wrote before. The first write would silently drop anything set up in Field
+/// Console (macro keys, remaps), so it needs --force.
+fn keymap_guard(force: bool) -> Result<()> {
+    if !force && !state_file()?.exists() {
+        bail!(
+            "this replaces the whole keymap, and nuphy75 can't read what is on the keyboard now.\n\
+             Keys set up in Field Console (remaps, macro keys) will go back to factory.\n\
+             Re-run with --force if that is fine."
+        );
+    }
+    Ok(())
+}
+
+/// Same for the macro table: writing it replaces every macro on the keyboard.
+fn macro_guard(force: bool) -> Result<()> {
+    if !force && !macros_file()?.exists() {
+        bail!(
+            "this replaces every macro on the keyboard, and nuphy75 can't read them first.\n\
+             Macros made in Field Console will be lost. Re-run with --force if that is fine."
+        );
+    }
+    Ok(())
 }
 
 fn macros_file() -> Result<PathBuf> {
@@ -385,7 +435,7 @@ fn main() -> Result<()> {
             fs::write(&file, serde_json::to_string_pretty(&b)?)?;
             println!("saved to {}", file.display());
         }
-        Cmd::Remap { key, to, slot, dry_run } => {
+        Cmd::Remap { key, to, slot, force, dry_run } => {
             let new = Slot::parse(&to).map_err(anyhow::Error::msg)?;
             let (raw, _) = active_keymap(&s)?;
             let mut slots = keys::slots(&raw);
@@ -402,6 +452,7 @@ fn main() -> Result<()> {
             if dry_run {
                 return Ok(());
             }
+            keymap_guard(force)?;
             slots[idx] = new;
             let encoded = keys::encode_all(&slots);
             s.write_keymap(&encoded)?;
@@ -516,6 +567,36 @@ fn main() -> Result<()> {
     Ok(())
 }
 
+/// Change one key in the keymap: `f` gets the key's factory slot and returns the new one.
+fn set_key(
+    s: &device::Session,
+    key: &str,
+    f: impl Fn(Slot) -> Slot,
+    force: bool,
+    dry_run: bool,
+) -> Result<()> {
+    let factory = keys::slots(&s.read_default_keymap()?);
+    let idx = find_slot(&factory, key)?;
+    if !factory.get(idx).is_some_and(|k| k.is_present()) {
+        bail!("slot {idx} has no key");
+    }
+    let (raw, _) = active_keymap(s)?;
+    let mut slots = keys::slots(&raw);
+    let new = f(factory[idx]);
+    let note = macros::Play::of_slot(new).map(|(_, p)| format!(" ({p:?})")).unwrap_or_default();
+    println!("slot {idx} ({}): {} -> {new}{note}", factory[idx], slots[idx]);
+    if dry_run {
+        return Ok(());
+    }
+    keymap_guard(force)?;
+    slots[idx] = new;
+    let encoded = keys::encode_all(&slots);
+    s.write_keymap(&encoded)?;
+    save_state(&encoded)?;
+    println!("written");
+    Ok(())
+}
+
 fn run_macro(s: &device::Session, op: MacroOp) -> Result<()> {
     let mut saved = load_macros()?;
     match op {
@@ -543,7 +624,7 @@ fn run_macro(s: &device::Session, op: MacroOp) -> Result<()> {
                 }
             }
         }
-        MacroOp::Set { name, steps, gap, dry_run } => {
+        MacroOp::Set { name, steps, gap, force, dry_run } => {
             let new = SavedMacro { name: name.clone(), steps, gap };
             match saved.iter().position(|x| x.name == name) {
                 Some(i) => saved[i] = new,
@@ -561,33 +642,29 @@ fn run_macro(s: &device::Session, op: MacroOp) -> Result<()> {
                 println!("{}", hex(&table));
                 return Ok(());
             }
+            macro_guard(force)?;
+            if s.wireless() {
+                // 2026-12-03: through the receiver the keyboard acknowledged every 0x15 chunk
+                // but kept its old macros (as with 0x0B per-key colours).
+                bail!("macro tables don't take effect through the 2.4 GHz receiver; plug in the USB cable and retry");
+            }
             s.write_macros(&table)?;
             save_macros(&saved)?;
             println!("written; bind it with `nuphy75 macro bind KEY {name}`");
         }
-        MacroOp::Bind { key, name, play, dry_run } => {
-            let i = macro_index(&saved, &name)?;
+        MacroOp::Bind { key, name, index, play, force, dry_run } => {
+            let i = match (name, index) {
+                (Some(n), _) => macro_index(&saved, &n)? as u8,
+                (None, Some(i)) => i,
+                (None, None) => bail!("give a macro name or --index"),
+            };
             let play = macros::Play::parse(&play).map_err(anyhow::Error::msg)?;
-            let factory = keys::slots(&s.read_default_keymap()?);
-            let idx = find_slot(&factory, &key)?;
-            let (raw, _) = active_keymap(s)?;
-            let mut slots = keys::slots(&raw);
-            let old = *slots.get(idx).context("slot out of range")?;
-            if !factory[idx].is_present() {
-                bail!("slot {idx} has no key");
-            }
-            let new = play.slot(i as u8);
-            println!("slot {idx} ({}): {old} -> {new} ({play:?})", factory[idx]);
-            if dry_run {
-                return Ok(());
-            }
-            slots[idx] = new;
-            let encoded = keys::encode_all(&slots);
-            s.write_keymap(&encoded)?;
-            save_state(&encoded)?;
-            println!("written");
+            set_key(s, &key, |_| play.slot(i), force, dry_run)?;
         }
-        MacroOp::Rm { name, dry_run } => {
+        MacroOp::Unbind { key, force, dry_run } => {
+            set_key(s, &key, |factory| factory, force, dry_run)?;
+        }
+        MacroOp::Rm { name, force, dry_run } => {
             let r = macro_index(&saved, &name)? as u8;
             saved.remove(r as usize);
             let factory = keys::slots(&s.read_default_keymap()?);
@@ -611,6 +688,13 @@ fn run_macro(s: &device::Session, op: MacroOp) -> Result<()> {
             println!("table: {} macros, {} bytes", saved.len(), table.len());
             if dry_run {
                 return Ok(());
+            }
+            macro_guard(force)?;
+            if s.wireless() {
+                bail!("macro tables don't take effect through the 2.4 GHz receiver; plug in the USB cable and retry");
+            }
+            if changed {
+                keymap_guard(force)?;
             }
             s.write_macros(&table)?;
             save_macros(&saved)?;
