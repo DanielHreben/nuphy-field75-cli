@@ -104,14 +104,14 @@ impl Session<'_> {
         Ok(info[5] as usize * 3)
     }
 
-    pub fn read_keymap(&self) -> Result<Vec<u8>> {
+    pub fn read_default_keymap(&self) -> Result<Vec<u8>> {
         let n = self.keymap_len()?;
-        self.read_block(Command::KeymapRead, n)
+        self.read_block(Command::DefaultKeymapRead, n)
     }
 
-    pub fn read_fnmap(&self) -> Result<Vec<u8>> {
+    pub fn read_slot_table(&self) -> Result<Vec<u8>> {
         let n = self.keymap_len()?;
-        self.read_block(Command::FnmapRead, n)
+        self.read_block(Command::SlotTableRead, n)
     }
 
     pub fn write_keymap(&self, data: &[u8]) -> Result<()> {

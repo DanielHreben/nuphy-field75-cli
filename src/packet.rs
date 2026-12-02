@@ -19,13 +19,17 @@ pub enum Command {
     LightRead = 0x05,
     /// Lighting/profile settings write: 0x15 bytes at `profile << 6`.
     LightWrite = 0x06,
-    KeymapRead = 0x07,
+    /// Factory keymap (read-only reference). Field Console uses it only to find which
+    /// matrix slot each key occupies; it never reflects writes made with 0x09.
+    DefaultKeymapRead = 0x07,
+    /// Write the full active keymap (there is no command to read it back).
     KeymapWrite = 0x09,
     Write0B = 0x0B,
     Write15 = 0x15,
     Write17 = 0x17,
     Read1A = 0x1A,
-    FnmapRead = 0x1B,
+    /// Per-slot byte table (FUN_004925a0); all zero on the tested board. Purpose TBD.
+    SlotTableRead = 0x1B,
     Cmd1C = 0x1C,
     /// Receiver-mode link check: reply payload[0] == 0xFF means the keyboard is reachable.
     /// Field Console sends it before BEGIN, before writes and before END in that mode.

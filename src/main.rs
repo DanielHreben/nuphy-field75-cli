@@ -25,18 +25,18 @@ struct Cli {
 enum Cmd {
     /// Read device info
     Info,
-    /// Show the keymap
+    /// Show the active keymap (as last written by this tool), or the factory map
     Keymap {
-        /// Show the Fn-layer block instead of the base layer
-        #[arg(long = "fn")]
-        fn_layer: bool,
+        /// Show the factory keymap stored in the keyboard
+        #[arg(long)]
+        default: bool,
         /// One slot per line with raw bytes
         #[arg(long)]
         list: bool,
     },
-    /// Save info and keymaps to a JSON file
+    /// Save info, factory map, slot table and active map to a JSON file
     Backup { file: PathBuf },
-    /// Remap one key (writes to the keyboard; backs up first)
+    /// Remap one key (writes the full keymap to the keyboard)
     Remap {
         /// Current key name, e.g. Caps (or use --slot)
         key: Option<String>,
@@ -50,17 +50,59 @@ enum Cmd {
         #[arg(long)]
         dry_run: bool,
     },
-    /// Write the keymap from a backup file
+    /// Write the keymap from a backup file and make it the active map
     Restore { file: PathBuf },
+    /// Write the factory keymap back to the keyboard
+    Reset,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, Default)]
 struct Backup {
     #[serde(default)]
     info: String,
+    /// The active keymap (what was last written to the keyboard).
     keymap: String,
     #[serde(default)]
-    fnmap: String,
+    default_keymap: String,
+    #[serde(default)]
+    slot_table: String,
+}
+
+/// The keyboard cannot report its active keymap, so the last written one is kept here.
+fn state_file() -> Result<PathBuf> {
+    let d = dirs_home()?.join(".nuphy75");
+    fs::create_dir_all(&d)?;
+    Ok(d.join("active-keymap.json"))
+}
+
+fn load_state(len: usize) -> Result<Option<Vec<u8>>> {
+    let f = state_file()?;
+    if !f.exists() {
+        return Ok(None);
+    }
+    let b: Backup = serde_json::from_str(&fs::read_to_string(&f)?)?;
+    let km = from_hex(&b.keymap)?;
+    Ok((km.len() == len).then_some(km))
+}
+
+fn save_state(km: &[u8]) -> Result<()> {
+    let f = state_file()?;
+    if f.exists() {
+        let old = backup_dir()?.join(format!("active-keymap-{}.json", timestamp()));
+        fs::copy(&f, old)?;
+    }
+    let b = Backup { keymap: to_hex(km), ..Default::default() };
+    fs::write(f, serde_json::to_string_pretty(&b)?)?;
+    Ok(())
+}
+
+/// Active keymap: the saved one if present, else the factory map from the keyboard.
+fn active_keymap(s: &device::Session) -> Result<(Vec<u8>, bool)> {
+    let default = s.read_default_keymap()?;
+    match load_state(default.len())? {
+        Some(km) => Ok((km, true)),
+        None => Ok((default, false)),
+    }
 }
 
 fn from_hex(s: &str) -> Result<Vec<u8>> {
@@ -118,8 +160,16 @@ fn main() -> Result<()> {
             println!("raw:          {}", hex(&info));
             println!("keymap slots: {}", info[5]);
         }
-        Cmd::Keymap { fn_layer, list } => {
-            let raw = if fn_layer { s.read_fnmap()? } else { s.read_keymap()? };
+        Cmd::Keymap { default, list } => {
+            let raw = if default {
+                s.read_default_keymap()?
+            } else {
+                let (km, saved) = active_keymap(&s)?;
+                if !saved {
+                    eprintln!("(no keymap written by nuphy75 yet; showing the factory map)");
+                }
+                km
+            };
             let slots = keys::slots(&raw);
             if list {
                 for (i, slot) in slots.iter().enumerate().filter(|(_, s)| s.is_present()) {
@@ -130,24 +180,24 @@ fn main() -> Result<()> {
                         hex(&slot.encode())
                     );
                 }
-            } else if slots.iter().all(|s| !s.is_present()) {
-                println!("(empty)");
             } else {
                 print_grid(&slots);
             }
         }
         Cmd::Backup { file } => {
+            let (km, _) = active_keymap(&s)?;
             let b = Backup {
                 info: to_hex(&s.info()?),
-                keymap: to_hex(&s.read_keymap()?),
-                fnmap: to_hex(&s.read_fnmap()?),
+                keymap: to_hex(&km),
+                default_keymap: to_hex(&s.read_default_keymap()?),
+                slot_table: to_hex(&s.read_slot_table()?),
             };
             fs::write(&file, serde_json::to_string_pretty(&b)?)?;
             println!("saved to {}", file.display());
         }
         Cmd::Remap { key, to, slot, dry_run } => {
             let new = Slot::parse(&to).map_err(anyhow::Error::msg)?;
-            let raw = s.read_keymap()?;
+            let (raw, _) = active_keymap(&s)?;
             let mut slots = keys::slots(&raw);
             let idx = match (slot, key) {
                 (Some(i), _) => i,
@@ -173,29 +223,24 @@ fn main() -> Result<()> {
             if dry_run {
                 return Ok(());
             }
-            let bfile = backup_dir()?.join(format!("keymap-{}.json", timestamp()));
-            let b = Backup { info: String::new(), keymap: to_hex(&raw), fnmap: String::new() };
-            fs::write(&bfile, serde_json::to_string(&b)?)?;
-            println!("backup: {}", bfile.display());
             slots[idx] = new;
             let encoded = keys::encode_all(&slots);
             s.write_keymap(&encoded)?;
-            drop(s); // END: firmware applies the write
-            let after = kb.session()?.read_keymap()?;
-            if after != encoded {
-                bail!("verify failed: keyboard did not keep the change (restore from the backup)");
-            }
-            println!("done");
+            save_state(&encoded)?;
+            println!("written (the keyboard can't report its keymap; press the key to check)");
         }
         Cmd::Restore { file } => {
             let b: Backup = serde_json::from_str(&fs::read_to_string(&file)?)?;
             let km = from_hex(&b.keymap)?;
             s.write_keymap(&km)?;
-            drop(s);
-            if kb.session()?.read_keymap()? != km {
-                bail!("verify failed after restore");
-            }
+            save_state(&km)?;
             println!("restored");
+        }
+        Cmd::Reset => {
+            let km = s.read_default_keymap()?;
+            s.write_keymap(&km)?;
+            save_state(&km)?;
+            println!("factory keymap written");
         }
     }
     Ok(())
