@@ -60,3 +60,20 @@ Semantics marked "likely" are inferences, not yet verified on hardware.
   - type 0xD0 `a2 0N` = device/BT-slot function N (inference); type 0xA0 = other Fn functions.
   - `20 00 00` = no key; `ff ff ff` = unused matrix position.
 - 0x1B = 510 bytes, all zero on this board (likely Fn-layer overrides; inference).
+
+## Receiver-mode handshake (0xAA) — verified
+- In connection mode 2 (2.4 GHz receiver; same mode flag that selects 24-byte chunks), Field Console
+  sends 0xAA before BEGIN, before the 0x09 write and before END, and aborts unless reply byte 8 == 0xFF.
+- Observed reply: `04 aa 00 aa 00 00 00 00 ff …` (status byte 7 = 0x00, byte 8 = 0xFF = ready).
+
+## Lighting (0x05 / 0x06) — from decompile, not yet tested
+- FUN_00486000: 0x05 read 1 byte at offset 0 = current profile; then 0x1E bytes at profile*0x1E.
+- FUN_004862b0: 0x06 write 0x15 bytes at offset `profile << 6`, wrapped in 0x01 … 0x02.
+- Brightness stored inverted (`4 - x`) at settings byte 3.
+
+## Keymap write attempt (2026-12-02) — open question
+- Sent AA, 01, 03, AA, 09 ×22 chunks (full 510-byte keymap with slot 3 = `20 00 29`), AA, 02.
+  Every chunk acknowledged; 0x07, 0x1B and 0x03 all read back unchanged afterwards.
+- App's save path (FUN_004a32e0) builds the 510-byte buffer from its UI key table; 0x09 sender
+  FUN_00479270 only transmits when its second argument is 0 (meaning TBD).
+- Unknown: whether 0x07 returns the live map or the factory default (physical key test pending).
