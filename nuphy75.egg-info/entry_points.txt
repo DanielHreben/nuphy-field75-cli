@@ -1,0 +1,2 @@
+[console_scripts]
+nuphy75 = nuphy75.cli:main

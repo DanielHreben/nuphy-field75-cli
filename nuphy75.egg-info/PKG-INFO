@@ -1,0 +1,6 @@
+Metadata-Version: 2.4
+Name: nuphy75
+Version: 0.1.0
+Summary: Configure a NuPhy Field75 keyboard from macOS
+Requires-Python: >=3.10
+Requires-Dist: hidapi>=0.14
