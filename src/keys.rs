@@ -17,9 +17,10 @@ const MODS: [(u8, &str); 8] = [
     (0x10, "RCtrl"), (0x20, "RShift"), (0x40, "RAlt"), (0x80, "RGui"),
 ];
 
-const CONSUMER: [(u16, &str); 8] = [
+const CONSUMER: [(u16, &str); 9] = [
     (0xE2, "Mute"), (0xE9, "Vol+"), (0xEA, "Vol-"), (0xCD, "Play"),
     (0xB5, "Next"), (0xB6, "Prev"), (0x6F, "Bright+"), (0x70, "Bright-"),
+    (0x29D, "NextLayout"),
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -68,6 +69,12 @@ impl Slot {
     /// Parse names like `A`, `Esc`, `LCtrl`, `LCtrl+C`, `Mute` (case-insensitive).
     pub fn parse(name: &str) -> Result<Slot, String> {
         if let Some(&(u, _)) = CONSUMER.iter().find(|(_, n)| n.eq_ignore_ascii_case(name)) {
+            return Ok(Slot::Consumer(u));
+        }
+        // Any consumer-page usage, as `keymap` prints unnamed ones: Media:0x29d
+        if let Some(h) = name.strip_prefix("Media:").or_else(|| name.strip_prefix("media:")) {
+            let u = u16::from_str_radix(h.trim_start_matches("0x"), 16)
+                .map_err(|_| format!("bad consumer usage '{h}' (hex, e.g. Media:0x29d)"))?;
             return Ok(Slot::Consumer(u));
         }
         let (mut mods, mut usage) = (0u8, 0u8);
@@ -186,6 +193,8 @@ mod tests {
         assert_eq!(Slot::parse("esc").unwrap().encode(), [0x20, 0x00, 0x29]);
         assert_eq!(Slot::parse("LCtrl").unwrap().encode(), [0x20, 0x01, 0x00]);
         assert_eq!(Slot::parse("LCtrl+C").unwrap().encode(), [0x20, 0x01, 0x06]);
+        assert_eq!(Slot::parse("NextLayout").unwrap().encode(), [0x30, 0x9D, 0x02]);
+        assert_eq!(Slot::parse("Media:0x29d").unwrap().encode(), [0x30, 0x9D, 0x02]);
         assert_eq!(Slot::parse("F12").unwrap().encode(), [0x20, 0x00, 0x45]);
         assert_eq!(Slot::parse("1").unwrap().encode(), [0x20, 0x00, 0x1E]);
         assert_eq!(Slot::parse("Mute").unwrap().encode(), [0x30, 0xE2, 0x00]);
