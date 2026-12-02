@@ -331,3 +331,11 @@ Link: 2.4 GHz receiver (cable not plugged in; the receiver enumerates as "USB Re
   still on the keyboard (index 0 plays). nuphy75 now needs `--force` for a first keymap or
   macro-table write, refuses 0x15 over the receiver, and has `macro bind KEY --index N` /
   `macro unbind KEY` for rebinding macros it did not write.
+
+### Rebuild of the user's macro keys (2026-12-03) — verified
+Through the receiver, keymap writes only (`macro bind KEY --index N`). Binding a known key to
+index N and pressing it identified the user's Field Console macros: 0 Finder, 1 Firefox,
+2 VS Code, 3 iTerm, 4 Claude, 5 Codex, 6 Opencode. Then G1–G7 were bound, assuming G-key N's
+factory slot is `d0 a2 0N`: slots #97–#100 (col 16, rows 1–4) = G1–G4, #29/#35/#47 (row 5) =
+G5–G7, #53 = `d0 a2 08` (G8, not on this board, or unused). **The user confirmed every G key
+opens the right app**, so `d0 a2 0N` = GN is verified for N = 1..7; `keymap` now shows these as G1–G8.

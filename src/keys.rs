@@ -104,6 +104,8 @@ impl fmt::Display for Slot {
                 None => write!(f, "Media:{u:#x}"),
             },
             Slot::Raw([T_MACRO | T_MACRO_TIMES, i, _]) => write!(f, "Macro{i}"),
+            // Factory function of the G keys: G-key N is `d0 a2 0N` (verified 2026-12-03 for G1–G7).
+            Slot::Raw([0xD0, 0xA2, n @ 1..=8]) => write!(f, "G{n}"),
             Slot::Raw(b) => write!(f, "[{:02x}{:02x}{:02x}]", b[0], b[1], b[2]),
         }
     }
