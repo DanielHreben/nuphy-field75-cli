@@ -5,6 +5,7 @@ use std::{thread, time::Duration};
 use anyhow::{anyhow, bail, Context, Result};
 use hidapi::{HidApi, HidDevice};
 
+use crate::light::{LightRecord, RECORD_LEN};
 use crate::packet::{Command, Reply, Request, REPORT_LEN};
 
 pub const VID: u16 = 0x05AC;
@@ -75,20 +76,45 @@ impl Field75 {
 
 impl Session<'_> {
     pub fn read_block(&self, cmd: Command, size: usize) -> Result<Vec<u8>> {
+        self.read_at(cmd, 0, size)
+    }
+
+    /// Read `size` bytes starting at `base`, in CHUNK-sized transfers.
+    pub fn read_at(&self, cmd: Command, base: usize, size: usize) -> Result<Vec<u8>> {
         let mut out = Vec::with_capacity(size);
         for off in (0..size).step_by(CHUNK) {
             let n = CHUNK.min(size - off);
-            let r = self.kb.xfer(&Request::read(cmd, off as u16, n as u8))?;
+            let r = self.kb.xfer(&Request::read(cmd, (base + off) as u16, n as u8))?;
             out.extend_from_slice(r.payload(n));
         }
         Ok(out)
     }
 
     pub fn write_block(&self, cmd: Command, data: &[u8]) -> Result<()> {
+        self.write_at(cmd, 0, data)
+    }
+
+    /// Write `data` starting at `base`, in CHUNK-sized transfers (as FUN_0047a4b0 does).
+    pub fn write_at(&self, cmd: Command, base: usize, data: &[u8]) -> Result<()> {
         for (i, chunk) in data.chunks(CHUNK).enumerate() {
-            self.kb.xfer(&Request::new(cmd, (i * CHUNK) as u16, chunk))?;
+            self.kb.xfer(&Request::new(cmd, (base + i * CHUNK) as u16, chunk))?;
         }
         Ok(())
+    }
+
+    /// Current profile and its lighting record (FUN_00490440).
+    pub fn read_light(&self) -> Result<(u8, LightRecord)> {
+        let p = self.read_at(Command::LightRead, 0, 1)?[0];
+        let rec = self.read_at(Command::LightRead, p as usize * RECORD_LEN, RECORD_LEN)?;
+        let mut rec = LightRecord::from_bytes(&rec).context("short lighting record")?;
+        rec.0[0] = p; // FUN_00490440 overwrites byte 0 with the profile number
+        Ok((p, rec))
+    }
+
+    /// Write a profile's full lighting record back (FUN_004920f0).
+    pub fn write_light(&self, profile: u8, rec: &LightRecord) -> Result<()> {
+        self.kb.link_ready()?;
+        self.write_at(Command::LightWrite, profile as usize * RECORD_LEN, &rec.0)
     }
 
     pub fn info(&self) -> Result<Vec<u8>> {

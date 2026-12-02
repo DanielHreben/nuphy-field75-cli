@@ -2,6 +2,7 @@
 
 mod device;
 mod keys;
+mod light;
 mod packet;
 
 use std::{fs, path::PathBuf, time::SystemTime};
@@ -54,6 +55,30 @@ enum Cmd {
     Restore { file: PathBuf },
     /// Write the factory keymap back to the keyboard
     Reset,
+    /// Show the current profile's lighting; with options, change it
+    Light {
+        /// Effect name or number (see --modes)
+        #[arg(long)]
+        mode: Option<String>,
+        /// 0..=4
+        #[arg(long)]
+        brightness: Option<u8>,
+        /// 0..=4
+        #[arg(long)]
+        speed: Option<u8>,
+        /// Single colour as RRGGBB (turns multicolour off)
+        #[arg(long)]
+        color: Option<String>,
+        /// List the effect names
+        #[arg(long)]
+        modes: bool,
+        /// Also print the raw 30-byte record
+        #[arg(long)]
+        raw: bool,
+        /// Show what would change without writing
+        #[arg(long)]
+        dry_run: bool,
+    },
 }
 
 #[derive(Serialize, Deserialize, Default)]
@@ -152,6 +177,12 @@ fn timestamp() -> u64 {
 
 fn main() -> Result<()> {
     let cli = Cli::parse();
+    if let Cmd::Light { modes: true, .. } = cli.cmd {
+        for (v, n, visible) in light::MODES {
+            println!("{v:3}  {n}{}", if visible { "" } else { "  (hidden in Field Console)" });
+        }
+        return Ok(());
+    }
     let kb = Field75::open()?;
     let s = kb.session()?;
     match cli.cmd {
@@ -241,6 +272,42 @@ fn main() -> Result<()> {
             s.write_keymap(&km)?;
             save_state(&km)?;
             println!("factory keymap written");
+        }
+        Cmd::Light { mode, brightness, speed, color, raw, dry_run, .. } => {
+            let (profile, old) = s.read_light()?;
+            println!("profile:    {profile}");
+            println!("{old}");
+            if raw {
+                println!("raw:        {}", hex(&old.0));
+            }
+            if mode.is_none() && brightness.is_none() && speed.is_none() && color.is_none() {
+                return Ok(());
+            }
+            let mut new = old.clone();
+            let e = anyhow::Error::msg;
+            if let Some(m) = mode {
+                new.set_mode(light::parse_mode(&m).map_err(e)?).map_err(e)?;
+            }
+            if let Some(b) = brightness {
+                new.set_brightness(b).map_err(e)?;
+            }
+            if let Some(v) = speed {
+                new.set_speed(v).map_err(e)?;
+            }
+            if let Some(c) = color {
+                new.set_rgb(light::parse_rgb(&c).map_err(e)?);
+            }
+            println!("-> new:\n{new}");
+            if raw {
+                println!("raw:        {}", hex(&new.0));
+            }
+            if dry_run || new == old {
+                return Ok(());
+            }
+            let f = backup_dir()?.join(format!("light-p{profile}-{}.hex", timestamp()));
+            fs::write(&f, to_hex(&old.0))?;
+            s.write_light(profile, &new)?;
+            println!("written (previous record saved to {})", f.display());
         }
     }
     Ok(())
