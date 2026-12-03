@@ -142,11 +142,11 @@ Reads at 0x1e/0x3c/0x5a do **not** look like the same struct, and the write uses
 - CLI: `nuphy75 light [--mode M] [--brightness B] [--speed S] [--color RRGGBB] [--dry-run]`
   reads the current record, changes only those fields, and writes the full 30 bytes back
   (0xAA, then 0x06 in 24-byte chunks). Before writing it saves the old record to
-  `~/.nuphy75/backups/light-p<profile>-<ts>.hex`.
+  `~/.config/nuphy75/backups/light-p<profile>-<ts>.hex`.
 - [observation, hardware] 2026-12-02: first lighting write, `light --color ff0000`. Every chunk was
   acknowledged, and 0x05 now reads back `00 01 02 02 00 00 ff 00 00 07 …`: only bytes 6–8 changed.
   So 0x06 does persist, unlike 0x09 vs 0x07. **Confirmed on hardware: the LEDs turned red: lighting write verified.**
-  Previous record: `~/.nuphy75/backups/light-p0-1796214405.hex`.
+  Previous record: `~/.config/nuphy75/backups/light-p0-1796214405.hex`.
 
 ### Earlier notes
 - FUN_00486000: 0x05 read 1 byte at offset 0 = current profile; then 0x1E bytes at profile*0x1E.
@@ -163,7 +163,7 @@ Reads at 0x1e/0x3c/0x5a do **not** look like the same struct, and the write uses
   slot each of its 170 UI keys (table at 0x68cc70, `[type, mod, usage]` × 12-byte stride) occupies.
   Field Console never reads the active keymap back; it keeps its own profile files and rewrites the
   full 510 bytes with 0x09 on save. The CLI therefore stores the last written map locally
-  (`~/.nuphy75/active-keymap.json`).
+  (`~/.config/nuphy75/active-keymap.json`).
 - 0x1B: per-slot byte table indexed by matrix slot (FUN_004925a0, with hard-coded overrides for
   slots 0x24, 0x60, 0x70–0x73). All zeros on the tested board. Purpose TBD.
 
@@ -206,7 +206,7 @@ Reads at 0x1e/0x3c/0x5a do **not** look like the same struct, and the write uses
 - [observation, hardware] 2026-12-02, over the cable: `rgb --clear --all 000000 Esc=ff0000
   W=00ff00` sent the 510-byte 0x0B table at page 0 and set the effect to 0x15. **Confirmed on hardware:
   only Esc lit red and W green, everything else dark: per-key write verified.**
-- CLI: `nuphy75 rgb` uses 0x1B when it is non-zero, caches it in `~/.nuphy75/led-table.hex`, and
+- CLI: `nuphy75 rgb` uses 0x1B when it is non-zero, caches it in `~/.config/nuphy75/led-table.hex`, and
   otherwise falls back to the cache or the built-in table.
 - [observation, hardware] 2026-12-02, through the receiver: the same kind of 0x0B write (Esc blue,
   Space magenta) was acknowledged chunk by chunk, but **the LEDs did not change** (confirmed on hardware).

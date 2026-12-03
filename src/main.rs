@@ -105,7 +105,7 @@ enum Cmd {
         #[arg(long)]
         dry_run: bool,
     },
-    /// Keyboard macros (kept in ~/.nuphy75/macros.json; the keyboard can't report them)
+    /// Keyboard macros (kept in ~/.config/nuphy75/macros.json; the keyboard can't report them)
     Macro {
         #[command(subcommand)]
         op: MacroOp,
@@ -159,7 +159,7 @@ enum MacroOp {
         #[arg(long)]
         dry_run: bool,
     },
-    /// Write every macro in ~/.nuphy75/macros.json (or FILE) to the keyboard, in file order
+    /// Write every macro in ~/.config/nuphy75/macros.json (or FILE) to the keyboard, in file order
     Push {
         /// A macros.json-format file to use (it becomes the saved list)
         file: Option<PathBuf>,
@@ -264,9 +264,7 @@ struct Backup {
 
 /// The keyboard cannot report its active keymap, so the last written one is kept here.
 fn state_file() -> Result<PathBuf> {
-    let d = dirs_home()?.join(".nuphy75");
-    fs::create_dir_all(&d)?;
-    Ok(d.join("active-keymap.json"))
+    Ok(state_dir()?.join("active-keymap.json"))
 }
 
 fn load_state(len: usize) -> Result<Option<Vec<u8>>> {
@@ -396,7 +394,32 @@ fn truncate(s: &str, n: usize) -> String {
 }
 
 fn backup_dir() -> Result<PathBuf> {
-    let d = dirs_home()?.join(".nuphy75").join("backups");
+    let d = state_dir()?.join("backups");
+    fs::create_dir_all(&d)?;
+    Ok(d)
+}
+
+/// `$XDG_CONFIG_HOME/nuphy75`, else `~/.config/nuphy75`. A `~/.nuphy75` left by
+/// v0.1.0 is moved there on first use.
+fn state_dir() -> Result<PathBuf> {
+    state_dir_in(
+        &dirs_home()?,
+        std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from),
+    )
+}
+
+fn state_dir_in(home: &std::path::Path, xdg: Option<PathBuf>) -> Result<PathBuf> {
+    let base = xdg
+        .filter(|p| p.is_absolute())
+        .unwrap_or_else(|| home.join(".config"));
+    let d = base.join("nuphy75");
+    let old = home.join(".nuphy75");
+    if !d.exists() && old.is_dir() {
+        fs::create_dir_all(&base)?;
+        fs::rename(&old, &d)
+            .with_context(|| format!("moving {} to {}", old.display(), d.display()))?;
+        eprintln!("(moved {} to {})", old.display(), d.display());
+    }
     fs::create_dir_all(&d)?;
     Ok(d)
 }
@@ -852,4 +875,31 @@ fn run_macro(s: &device::Session, op: MacroOp) -> Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn state_dir_migrates_old_folder() {
+        let home = std::env::temp_dir().join(format!("nuphy75-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&home);
+        fs::create_dir_all(home.join(".nuphy75/backups")).unwrap();
+        fs::write(home.join(".nuphy75/macros.json"), "[]").unwrap();
+
+        let d = state_dir_in(&home, None).unwrap();
+        assert_eq!(d, home.join(".config/nuphy75"));
+        assert!(d.join("macros.json").exists() && d.join("backups").is_dir());
+        assert!(!home.join(".nuphy75").exists());
+
+        // XDG_CONFIG_HOME wins when absolute; relative values are ignored.
+        let x = home.join("xdg");
+        assert_eq!(
+            state_dir_in(&home, Some(x.clone())).unwrap(),
+            x.join("nuphy75")
+        );
+        assert_eq!(state_dir_in(&home, Some("rel".into())).unwrap(), d);
+        fs::remove_dir_all(&home).unwrap();
+    }
 }

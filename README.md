@@ -70,8 +70,9 @@ or `#SLOT`. Media keys: `Mute`, `Vol+`, `Vol-`, `Play`, `Next`, `Prev`, or `Medi
   A keymap write is built from the factory map plus what nuphy75 wrote before, so remaps and
   macro keys made in Field Console are lost. A macro write replaces every macro on the keyboard.
   The first write of each kind therefore needs `--force`.
-- nuphy75 keeps what it wrote in `~/.nuphy75/` (active keymap, macros, per-key colours), with
-  previous versions in `~/.nuphy75/backups/`.
+- nuphy75 keeps what it wrote in `~/.config/nuphy75/` (active keymap, macros, per-key colours), with
+  previous versions in `~/.config/nuphy75/backups/` (or `$XDG_CONFIG_HOME/nuphy75/`). A
+  `~/.nuphy75/` folder from v0.1.0 is moved there automatically.
 - **Per-key RGB and macro tables only take effect over the USB cable.** Through the receiver the
   keyboard acknowledges them but ignores them, so nuphy75 refuses. Keymap, lighting and
   macro-key bindings work over either link.
