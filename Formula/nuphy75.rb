@@ -2,11 +2,17 @@
 class Nuphy75 < Formula
   desc "Configure a NuPhy Field75 keyboard: keymap, lighting, per-key RGB, macros"
   homepage "https://github.com/DanielHreben/nuphy-field75-cli"
-  url "https://github.com/DanielHreben/nuphy-field75-cli/releases/download/v0.1.0/nuphy75-v0.1.0-macos-universal.tar.gz"
-  sha256 "e4ed0f32812b06ddf3137b36bb9e706b349f3344f64de800b65640084c7ad713"
+  if OS.mac?
+    url "https://github.com/DanielHreben/nuphy-field75-cli/releases/download/v0.2.0/nuphy75-v0.2.0-macos-universal.tar.gz"
+    sha256 "61b8aa254373ac15738c6aad5ccfba3ba86808cec4c78070526a7f0a378cec9e"
+  elsif Hardware::CPU.arm?
+    url "https://github.com/DanielHreben/nuphy-field75-cli/releases/download/v0.2.0/nuphy75-v0.2.0-linux-aarch64.tar.gz"
+    sha256 "8caf48fcddfdb2cfa0624df445db9ffe7d6be64760490bacb3b00160a1fbc6cf"
+  else
+    url "https://github.com/DanielHreben/nuphy-field75-cli/releases/download/v0.2.0/nuphy75-v0.2.0-linux-x86_64.tar.gz"
+    sha256 "f61c59221ee42b3de1da3c0373e5f685eac63680badb1212d4eb504696659548"
+  end
   license "MIT"
-
-  depends_on :macos
 
   def install
     bin.install "nuphy75"
