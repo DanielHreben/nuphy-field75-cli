@@ -116,7 +116,8 @@ jobs:
             dist/*.sha256
           if-no-files-found: error
 
-  # Only this job can write to the repo; it runs no third-party code.
+  # Only this job can write to the repo; it runs no third-party code. It publishes the
+  # release, then points the Homebrew formula (Formula/nuphy75.rb on main) at it.
   publish:
     needs: [build-macos, build-linux]
     runs-on: ubuntu-latest
@@ -126,6 +127,10 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          path: repo
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: dist-*
@@ -141,6 +146,13 @@ jobs:
           mac="nuphy75-$TAG-macos-universal"
           linux="nuphy75-$TAG-linux-x86_64"
           cat > notes.md <<NOTES
+          **Homebrew:**
+
+          \`\`\`bash
+          brew tap danielhreben/nuphy75 https://github.com/$GH_REPO
+          brew install nuphy75   # or: brew upgrade nuphy75
+          \`\`\`
+
           **macOS:** universal binary (Apple Silicon and Intel, macOS 11+). It is not signed
           or notarized, so remove the quarantine flag after downloading:
 
@@ -167,3 +179,25 @@ jobs:
             gh release create "$TAG" "${files[@]}" --verify-tag --title "$TAG" \
               --notes-file notes.md --generate-notes
           fi
+
+      - name: Update Homebrew formula
+        run: |
+          cd repo
+          f=Formula/nuphy75.rb
+          .github/scripts/formula.sh "$TAG" ../dist > "$f.new"
+          cat "$f.new"
+          if [ "$DRY_RUN" = true ]; then
+            echo "Dry run: formula not committed."; exit 0
+          fi
+          case "$TAG" in *-*) echo "Pre-release: formula not updated."; exit 0 ;; esac
+          # A manual rebuild of an older tag must not move the formula backwards.
+          if [ "$GITHUB_EVENT_NAME" != push ] && ! grep -q "/download/$TAG/" "$f"; then
+            echo "Formula is not on $TAG; leaving it alone."; exit 0
+          fi
+          mv "$f.new" "$f"
+          git diff --quiet && { echo "Formula unchanged."; exit 0; }
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Homebrew formula: nuphy75 $TAG"
+          git pull --rebase
+          git push

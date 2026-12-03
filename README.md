@@ -12,6 +12,15 @@ checked on a real keyboard on macOS.
 
 ## Install
 
+### Homebrew (macOS; Linux experimental)
+
+```bash
+brew tap danielhreben/nuphy75 https://github.com/DanielHreben/nuphy-field75-cli
+brew install nuphy75
+```
+
+The formula lives in this repo (`Formula/nuphy75.rb`) and is updated by each release.
+
 ### macOS
 
 **Prebuilt binary** (universal: Apple Silicon and Intel, macOS 11+): download
