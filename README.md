@@ -29,9 +29,9 @@ new releases. The formula lives in this repo (`Formula/nuphy75.rb`) and is updat
 `nuphy75-…-macos-universal.tar.gz` from [Releases](https://github.com/DanielHreben/nuphy-field75-cli/releases), then:
 
 ```bash
-tar xzf nuphy75-v0.1.0-macos-universal.tar.gz
-xattr -d com.apple.quarantine nuphy75-v0.1.0-macos-universal/nuphy75   # unsigned binary
-sudo mv nuphy75-v0.1.0-macos-universal/nuphy75 /usr/local/bin/
+tar xzf nuphy75-v0.2.0-macos-universal.tar.gz
+xattr -d com.apple.quarantine nuphy75-v0.2.0-macos-universal/nuphy75   # unsigned binary
+sudo mv nuphy75-v0.2.0-macos-universal/nuphy75 /usr/local/bin/
 ```
 
 **From source** (Rust 1.88+):
