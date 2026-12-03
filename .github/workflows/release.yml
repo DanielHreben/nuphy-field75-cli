@@ -1,0 +1,80 @@
+name: Release
+
+# Push a tag like v0.2.0 (matching Cargo.toml's version) to publish a release
+# with a universal macOS binary and its SHA-256 checksum.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to (re)build, e.g. v0.1.0
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  release:
+    runs-on: macos-latest
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin, x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Check the tag matches Cargo.toml
+        run: |
+          v=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[0].version')
+          [ "$TAG" = "v$v" ] || { echo "::error::tag $TAG != Cargo.toml version v$v"; exit 1; }
+
+      - run: cargo test --locked
+
+      - name: Build universal binary
+        env:
+          MACOSX_DEPLOYMENT_TARGET: '11.0'
+        run: |
+          cargo build --release --locked --target aarch64-apple-darwin
+          cargo build --release --locked --target x86_64-apple-darwin
+          name="nuphy75-$TAG-macos-universal"
+          mkdir -p "dist/$name"
+          lipo -create -output "dist/$name/nuphy75" \
+            target/aarch64-apple-darwin/release/nuphy75 \
+            target/x86_64-apple-darwin/release/nuphy75
+          lipo -info "dist/$name/nuphy75"
+          "dist/$name/nuphy75" --version
+          cp LICENSE README.md "dist/$name/"
+          cd dist
+          tar czf "$name.tar.gz" "$name"
+          shasum -a 256 "$name.tar.gz" > "$name.tar.gz.sha256"
+          cat "$name.tar.gz.sha256"
+
+      - name: Publish
+        run: |
+          files=(dist/*.tar.gz dist/*.sha256)
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${files[@]}" --clobber
+            exit 0
+          fi
+          name="nuphy75-$TAG-macos-universal"
+          cat > notes.md <<NOTES
+          Universal macOS binary (Apple Silicon and Intel, macOS 11+). It is not signed
+          or notarized, so remove the quarantine flag after downloading:
+
+          \`\`\`bash
+          tar xzf $name.tar.gz
+          xattr -d com.apple.quarantine $name/nuphy75
+          sudo mv $name/nuphy75 /usr/local/bin/
+          \`\`\`
+          NOTES
+          gh release create "$TAG" "${files[@]}" --verify-tag --title "$TAG" \
+            --notes-file notes.md --generate-notes
