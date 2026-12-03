@@ -1,14 +1,18 @@
 # nuphy-field75-cli
 
-A macOS command-line tool to configure the **NuPhy Field75** keyboard: keymap, lighting,
-per-key RGB and macros. NuPhy's own configuration app, "Field Console", runs only on Windows.
-The protocol was worked out by statically reverse engineering Field Console v1.0.1. Every write
-path follows what that app does, and each was checked on a real keyboard.
+A command-line tool to configure the **NuPhy Field75** keyboard: keymap, lighting,
+per-key RGB and macros. It runs on macOS; Linux support is **experimental** (it builds and
+passes tests, but hasn't been tried with a keyboard yet). NuPhy's own configuration app,
+"Field Console", runs only on Windows. The protocol was worked out by statically reverse
+engineering Field Console v1.0.1. Every write path follows what that app does, and each was
+checked on a real keyboard on macOS.
 
 > Not affiliated with or endorsed by NuPhy. Use at your own risk: this writes to your
 > keyboard's configuration, and the keyboard can't report most of it back (see below).
 
 ## Install
+
+### macOS
 
 **Prebuilt binary** (universal: Apple Silicon and Intel, macOS 11+): download
 `nuphy75-…-macos-universal.tar.gz` from [Releases](https://github.com/DanielHreben/nuphy-field75-cli/releases), then:
@@ -19,7 +23,7 @@ xattr -d com.apple.quarantine nuphy75-v0.1.0-macos-universal/nuphy75   # unsigne
 sudo mv nuphy75-v0.1.0-macos-universal/nuphy75 /usr/local/bin/
 ```
 
-**From source** (Rust stable):
+**From source** (Rust 1.88+):
 
 ```bash
 cargo install --git https://github.com/DanielHreben/nuphy-field75-cli
@@ -29,6 +33,31 @@ or from a checkout: `cargo install --path .`
 
 The terminal you run it from needs **Input Monitoring** permission
 (System Settings → Privacy & Security → Input Monitoring).
+
+### Linux (experimental)
+
+Download `nuphy75-…-linux-x86_64.tar.gz` (or `-aarch64`) from
+[Releases](https://github.com/DanielHreben/nuphy-field75-cli/releases); the builds need glibc
+2.35+ (Ubuntu 22.04 or newer). Or build from source, which needs `libudev-dev` and `pkg-config`.
+
+Only root can open `/dev/hidraw*` by default. Install the udev rule from
+[`contrib/70-nuphy-field75.rules`](contrib/70-nuphy-field75.rules) (also in the release
+archive), then replug the keyboard or receiver:
+
+```bash
+sudo cp 70-nuphy-field75.rules /etc/udev/rules.d/
+sudo udevadm control --reload-rules && sudo udevadm trigger
+```
+
+The keyboard protocol is the same on both systems, but nothing has been checked on Linux
+hardware yet. Start with the read-only commands (`info`, `light`, `keymap --default`) and
+please open an issue with what you see.
+
+- The keyboard reports Apple's USB vendor ID, so Linux's `hid-apple` driver may handle its
+  typing keys (this can change how F-keys behave; see `hid_apple`'s `fnmode` option). It does
+  not affect the config interface nuphy75 uses.
+- `NextLayout` sends consumer code 0x29D, which Linux maps to `KEY_KBD_LAYOUT_NEXT`. Whether
+  it switches layout depends on your desktop's keyboard shortcut settings.
 
 Works over the 2.4 GHz receiver and over the USB cable; the tool detects which one is in use.
 Bluetooth is not supported.

@@ -19,6 +19,15 @@ const INFO_LEN: u8 = 0x22;
 /// back misaligned there); Field Console uses 56 only in its other connection mode.
 const CHUNK: usize = 24;
 
+#[cfg(target_os = "macos")]
+const OPEN_HINT: &str = "cannot open the keyboard's config interface; grant Input Monitoring \
+    to your terminal in System Settings > Privacy & Security";
+#[cfg(target_os = "linux")]
+const OPEN_HINT: &str = "cannot open the keyboard's config interface (/dev/hidraw*); install \
+    the udev rule from the README (70-nuphy-field75.rules), then replug the keyboard or receiver";
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+const OPEN_HINT: &str = "cannot open the keyboard's config interface";
+
 pub struct Field75 {
     dev: HidDevice,
     /// Connected through the 2.4 GHz receiver (Field Console's mode 2): needs the 0xAA
@@ -54,10 +63,7 @@ impl Field75 {
             bail!("NuPhy Field75 config interface not found");
         }
         for path in &paths {
-            let dev = api.open_path(path).context(
-                "cannot open the keyboard's config interface; grant Input Monitoring to your \
-                 terminal in System Settings > Privacy & Security",
-            )?;
+            let dev = api.open_path(path).context(OPEN_HINT)?;
             let mut kb = Field75 {
                 dev,
                 wireless: false,

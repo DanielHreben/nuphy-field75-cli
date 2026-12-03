@@ -1,0 +1,5 @@
+# NuPhy Field75 (USB cable and 2.4 GHz receiver): let the logged-in user open the
+# config interface through hidraw. The keyboard reports Apple's vendor ID (05ac).
+#   sudo cp 70-nuphy-field75.rules /etc/udev/rules.d/
+#   sudo udevadm control --reload-rules && sudo udevadm trigger
+KERNEL=="hidraw*", ATTRS{idVendor}=="05ac", ATTRS{idProduct}=="024f", TAG+="uaccess"

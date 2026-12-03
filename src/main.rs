@@ -1,4 +1,4 @@
-//! nuphy75 — configure a NuPhy Field75 keyboard from macOS.
+//! nuphy75 — configure a NuPhy Field75 keyboard from macOS (Linux: experimental).
 
 mod device;
 mod keys;
@@ -21,7 +21,7 @@ use packet::hex;
 #[command(
     name = "nuphy75",
     version,
-    about = "Configure a NuPhy Field75 from macOS"
+    about = "Configure a NuPhy Field75 keyboard (macOS; Linux experimental)"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -302,7 +302,7 @@ fn active_keymap(s: &device::Session) -> Result<(Vec<u8>, bool)> {
 
 fn from_hex(s: &str) -> Result<Vec<u8>> {
     let s: String = s.split_whitespace().collect();
-    if s.len() % 2 != 0 {
+    if !s.len().is_multiple_of(2) {
         bail!("odd-length hex");
     }
     (0..s.len())

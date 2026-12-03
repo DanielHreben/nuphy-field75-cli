@@ -214,8 +214,10 @@ fn usage_from_name(name: &str) -> Option<u8> {
 
 pub fn slots(keymap: &[u8]) -> Vec<Slot> {
     keymap
-        .chunks_exact(SLOT_LEN)
-        .map(|c| Slot::decode([c[0], c[1], c[2]]))
+        .as_chunks::<SLOT_LEN>()
+        .0
+        .iter()
+        .map(|c| Slot::decode(*c))
         .collect()
 }
 
