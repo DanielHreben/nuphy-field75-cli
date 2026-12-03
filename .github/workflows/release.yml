@@ -150,7 +150,7 @@ jobs:
 
           \`\`\`bash
           brew tap danielhreben/nuphy75 https://github.com/$GH_REPO
-          brew install nuphy75   # or: brew upgrade nuphy75
+          brew install danielhreben/nuphy75/nuphy75   # later: brew upgrade nuphy75
           \`\`\`
 
           **macOS:** universal binary (Apple Silicon and Intel, macOS 11+). It is not signed

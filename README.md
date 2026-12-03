@@ -16,10 +16,12 @@ checked on a real keyboard on macOS.
 
 ```bash
 brew tap danielhreben/nuphy75 https://github.com/DanielHreben/nuphy-field75-cli
-brew install nuphy75
+brew install danielhreben/nuphy75/nuphy75
 ```
 
-The formula lives in this repo (`Formula/nuphy75.rb`) and is updated by each release.
+Use the full name for the first install: Homebrew won't load formulae from a third-party
+tap until you install one by name (or run `brew trust`). After that, `brew upgrade` picks up
+new releases. The formula lives in this repo (`Formula/nuphy75.rb`) and is updated by each release.
 
 ### macOS
 
