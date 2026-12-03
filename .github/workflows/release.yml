@@ -1,22 +1,28 @@
 name: Release
 
-# Push a tag like v0.2.0 (matching Cargo.toml's version) to publish a release
-# with a universal macOS binary and its SHA-256 checksum.
+# Push a tag like v0.2.0 (matching Cargo.toml's version) to publish a release with
+# macOS and Linux binaries and their SHA-256 checksums.
+#
+# Run it by hand with no tag for a dry run: it builds the selected branch and publishes
+# only a draft release (not visible to the public; delete it afterwards). Run it by hand
+# with an existing tag to rebuild that release's files.
 on:
   push:
     tags: ['v*']
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing tag to (re)build, e.g. v0.1.0
-        required: true
+        description: Existing tag to rebuild (empty = dry run to a draft release)
+        required: false
+        default: ''
 
 permissions:
   contents: read
 
 env:
   CARGO_TERM_COLOR: always
-  TAG: ${{ inputs.tag || github.ref_name }}
+  DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.tag == '' }}
+  TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag || format('v0.0.0-dryrun.{0}', github.run_id) }}
 
 jobs:
   # Third-party actions run in the build jobs, with read-only access.
@@ -34,6 +40,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
       - name: Check the tag matches Cargo.toml
+        if: env.DRY_RUN != 'true'
         run: |
           v=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[0].version')
           [ "$TAG" = "v$v" ] || { echo "::error::tag $TAG != Cargo.toml version v$v"; exit 1; }
@@ -153,5 +160,10 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger
           \`\`\`
           NOTES
-          gh release create "$TAG" "${files[@]}" --verify-tag --title "$TAG" \
-            --notes-file notes.md --generate-notes
+          if [ "$DRY_RUN" = true ]; then
+            gh release create "$TAG" "${files[@]}" --draft --target "$GITHUB_SHA" \
+              --title "$TAG (dry run, delete me)" --notes-file notes.md
+          else
+            gh release create "$TAG" "${files[@]}" --verify-tag --title "$TAG" \
+              --notes-file notes.md --generate-notes
+          fi
