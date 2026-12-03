@@ -24,6 +24,7 @@ cat <<RUBY
 class Nuphy75 < Formula
   desc "Configure a NuPhy Field75 keyboard: keymap, lighting, per-key RGB, macros"
   homepage "https://github.com/$repo"
+
 RUBY
 
 if [[ -n $(sha linux-x86_64) && -n $(sha linux-aarch64) ]]; then
